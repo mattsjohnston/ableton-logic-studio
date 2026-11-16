@@ -748,14 +748,6 @@ class Handler(BaseHTTPRequestHandler):
                 with open(p, encoding="utf-8") as f: acc = f.read()
         return als, report, acc
 
-    def live_open_cmd(self):
-        if self.open_cmd: return list(self.open_cmd)
-        from lls import liveapp
-        try:
-            return ["open", "-a", liveapp.find_live().path]
-        except liveapp.LiveNotFound as e:
-            raise ApiError(503, str(e))
-
     def api_open(self, body):
         als = body.get("als")
         if not isinstance(als, str) or not als.endswith(".als"): raise ApiError(400, "als must be a path to a .als file")
@@ -763,8 +755,18 @@ class Handler(BaseHTTPRequestHandler):
         root = os.path.realpath(self.out_root)
         if not full.startswith(root + os.sep): raise ApiError(403, "only sets built under out/sets can be opened")
         if not os.path.isfile(full): raise ApiError(404, "set not found (build it first)")
-        subprocess.Popen(self.live_open_cmd() + [full], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.open_set(full)
         return self.send_json(200, {"ok": True, "opened": full})
+
+    def open_set(self, path):
+        """Open a built set in Live. Tests (open_cmd injected) just run the command; otherwise lls.live_open starts Live
+        first if it's closed and confirms the load in Live's log (a cold `open -a Live set.als` can lose the set)."""
+        if self.open_cmd:
+            return subprocess.Popen(list(self.open_cmd) + [path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        from lls import liveapp, live_open
+        try: app = liveapp.find_live()
+        except liveapp.LiveNotFound as e: raise ApiError(503, str(e))
+        return live_open.open_set_async(path, app=app.path)
 
     # ---- Live engine (AbletonOSC; lls.live_engine) ----
     def _link(self):
@@ -903,7 +905,7 @@ class Handler(BaseHTTPRequestHandler):
             built = not os.path.isfile(als) or os.path.getmtime(als) < newest
             if built: als = self._build(info["dir"], lid)[0] or als
             if not os.path.isfile(als): raise ApiError(500, f"build did not produce {als}")
-            subprocess.Popen(self.live_open_cmd() + [als], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.open_set(als)
             if not hasattr(type(self), "_last_opened"): type(self)._last_opened = {}
             type(self)._last_opened[(body.get("slug"), lid)] = als
             end = time.time() + self.live_open_timeout
