@@ -380,6 +380,27 @@ class UiServer(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/reveal", {"path": os.path.join(self.tmp, "band.json")})[0], 200)
 
     # --- setlists
+    def test_delete_song_moves_to_trash(self):
+        src = os.path.join(self.tmp, "songs", SLUG)
+        shutil.copytree(src, os.path.join(self.tmp, "songs", "doomed"))
+        os.makedirs(os.path.join(self.tmp, "samples", "doomed.logicx"), exist_ok=True)
+        os.makedirs(os.path.join(self.tmp, "setlists"), exist_ok=True)
+        json.dump({"name": "Gig", "songs": [{"song": "doomed", "lineup": "default"}]},
+                  open(os.path.join(self.tmp, "setlists", "gig.json"), "w"))
+        trash = os.path.join(self.tmp, "trash")
+        self.handler_attr(trash_dir=trash)
+        try:
+            st, r = self.req("DELETE", "/api/songs/doomed")
+            self.assertEqual(st, 200, r)
+            self.assertEqual(r["setlists"], ["Gig"])
+            self.assertEqual(sorted(os.listdir(trash)), ["doomed", "doomed.logicx"])
+            self.assertFalse(os.path.exists(os.path.join(self.tmp, "songs", "doomed")))
+            self.assertNotIn("doomed", [s["slug"] for s in self.req("GET", "/api/songs")[1]])
+            self.assertEqual(self.req("DELETE", "/api/songs/doomed")[0], 404)
+            self.assertTrue(os.path.isdir(src))  # other songs untouched
+        finally:
+            os.remove(os.path.join(self.tmp, "setlists", "gig.json"))
+
     def test_setlist_crud_and_build(self):
         sl = {"name": "Friday: Club", "band": "band.json", "songs": [{"song": SLUG, "lineup": "default", "notes": "Opener"}]}
         self.assertEqual(self.req("PUT", "/api/setlists/friday", sl), (200, {"ok": True}))

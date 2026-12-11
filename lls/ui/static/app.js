@@ -316,7 +316,8 @@ function renderTop() {
     + (S.song ? `<option value="__reimport">↻ Re-import / Link stems…</option>` : '')
     + '<option disabled>──────────</option>'
     + (S.song ? '<option value="__pkg_export">⇪ Export song package…</option>' : '')
-    + '<option value="__pkg_import">⇩ Import song package…</option>';
+    + '<option value="__pkg_import">⇩ Import song package…</option>'
+    + (S.song ? '<option disabled>──────────</option><option value="__delete">🗑 Delete song…</option>' : '');
   const ls = $('#lineup-select');
   ls.innerHTML = S.song ? Object.entries(S.song.lineups).map(([id, lu]) =>
     `<option value="${esc(id)}" ${id === S.lineupId ? 'selected' : ''}>${esc(lu.name || id)}</option>`).join('') : '';
@@ -1178,6 +1179,20 @@ function waitJob(id) {
   });
 }
 
+async function deleteSong() {
+  if (!S.slug) return;
+  const title = S.song.title, slug = S.slug;
+  if (!(await confirmDialog('Delete song', `Move “${title}” (songs/${slug} and its working copy in samples/) to the Trash? Built sets in out/ stay. Your original Logic project is not touched.`, 'Move to Trash'))) return;
+  try {
+    const r = await api('DELETE', `/songs/${encodeURIComponent(slug)}`);
+    S.saved = JSON.stringify(S.song);  // nothing left to save
+    S.songs = await api('GET', '/songs');
+    if (S.songs.length) await loadSong(S.songs[0].slug);
+    else { S.slug = null; S.song = null; S.saved = ''; pref.set('song', null); render(); }
+    toast(`Moved “${title}” to the Trash` + (r.setlists?.length ? `. Still listed in setlist${r.setlists.length > 1 ? 's' : ''}: ${r.setlists.join(', ')}` : ''), !!r.setlists?.length);
+  } catch (e) { toast(e.message, true); }
+}
+
 async function exportPackage() {
   if (!S.song) return;
   if (dirty()) { await save(); if (dirty()) return; }
@@ -2023,6 +2038,7 @@ function wire() {
   $('#song-select').addEventListener('change', async (ev) => {
     const v = ev.target.value;
     if (v === '__new' || v === '__reimport') { ev.target.value = S.slug || ''; openImport(v === '__new' ? 'new' : 're'); return; }
+    if (v === '__delete') { ev.target.value = S.slug || ''; deleteSong(); return; }
     if (v === '__pkg_export' || v === '__pkg_import') { ev.target.value = S.slug || ''; (v === '__pkg_export' ? exportPackage : importPackage)(); return; }
     if (dirty() && !(await confirmDialog('Unsaved changes', `Discard unsaved changes to “${S.song.title}”?`, 'Discard'))) { ev.target.value = S.slug; return; }
     await loadSong(v);

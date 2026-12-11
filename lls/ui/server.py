@@ -8,6 +8,8 @@ API (all JSON):
   GET  /api/songs                         -> [{slug, title, tempo, sections, parts, lineups}]
   GET  /api/songs/<slug>                  -> song.json
   PUT  /api/songs/<slug>                  <- song.json  (shape-checked, atomic write, keeps song.json.bak)
+  DELETE /api/songs/<slug>                -> {trashed: [paths], setlists: [slugs still listing it]}  moves songs/<slug>
+                                             and samples/<slug>.logicx (our working copy) to ~/.Trash; built sets stay
   GET  /api/songs/<slug>/activity         -> per-part, per-bar activity (MIDI notes / audio stem level)
   POST /api/songs/<slug>/validate         <- {lineup_id, song?, band?} -> {issues: [...]}
   POST /api/songs/<slug>/suggest          <- {performers: [ids], song?, band?} -> {lineup: {...}}
@@ -471,6 +473,7 @@ class Handler(BaseHTTPRequestHandler):
     open_cmd = None                 # None -> ["open", "-a", <detected Live 12 app>]; tests inject one
     downloads_dir = os.path.expanduser("~/Downloads")   # where song packages are exported
     reveal_cmd = ["open", "-R"]
+    trash_dir = os.path.expanduser("~/.Trash")           # where deleted songs go
     osascript = ["osascript"]
     jobs = None                     # Jobs(), one per server
     quiet = False
@@ -608,6 +611,7 @@ class Handler(BaseHTTPRequestHandler):
                     pass
                 write_json_atomic(sp, song)
                 return self.send_json(200, {"ok": True})
+            if len(seg) == 2 and method == "DELETE": return self.api_delete_song(seg[1], d)
             if len(seg) == 3 and method == "GET" and seg[2] == "activity":
                 return self.send_json(200, song_activity(d, read_json(sp)))
             if len(seg) == 3 and method == "POST" and seg[2] in ("validate", "suggest", "build"):
@@ -661,6 +665,27 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError) as e:
                 out.append({"slug": slug, "title": slug, "error": str(e)})
         return out
+
+    def api_delete_song(self, slug, d):
+        trash = self.trash_dir
+        os.makedirs(trash, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        trashed = []
+        for src in (d, os.path.join(self.root, "samples", slug + ".logicx")):
+            if not os.path.exists(src): continue
+            name = os.path.basename(src)
+            dst = os.path.join(trash, name)
+            if os.path.exists(dst):
+                base, ext = os.path.splitext(name)
+                dst = os.path.join(trash, f"{base} {stamp}{ext}")
+            shutil.move(src, dst)
+            trashed.append(dst)
+        still = []
+        for sl in self.list_setlists():
+            try: songs = read_json(self.setlist_path(sl["slug"])).get("songs") or []
+            except (ApiError, OSError, ValueError): continue
+            if any(isinstance(e, dict) and e.get("song") == slug for e in songs): still.append(sl["name"])
+        return self.send_json(200, {"trashed": trashed, "setlists": still})
 
     def _need_lineup(self):
         m = lineup_module()
@@ -1158,14 +1183,15 @@ def _safe_name(s):
 
 
 def make_server(root=".", port=8765, host="127.0.0.1", quiet=False, open_cmd=None, reveal_cmd=None, osascript=None,
-                live_link=None, live_open_timeout=None, downloads_dir=None):
+                live_link=None, live_open_timeout=None, downloads_dir=None, trash_dir=None):
     handler = type("LlsHandler", (Handler,), {"root": os.path.abspath(root), "quiet": quiet, "jobs": Jobs(),
                                               **({"live_link": live_link} if live_link else {}),
                                               **({"live_open_timeout": live_open_timeout} if live_open_timeout else {}),
                                               **({"open_cmd": open_cmd} if open_cmd else {}),
                                               **({"reveal_cmd": reveal_cmd} if reveal_cmd else {}),
                                               **({"osascript": osascript} if osascript else {}),
-                                              **({"downloads_dir": downloads_dir} if downloads_dir else {})})
+                                              **({"downloads_dir": downloads_dir} if downloads_dir else {}),
+                                              **({"trash_dir": trash_dir} if trash_dir else {})})
     return ThreadingHTTPServer((host, port), handler)
 
 
