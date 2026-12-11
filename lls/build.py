@@ -286,6 +286,9 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
             send_plan.append((t, SD.sends_for_role(LU.role_hint(part))))
             if L:
                 who, rig_id, rig, multi = live_rig(per, L)
+                pn = next((q.get("name") for q in band.get("performers", []) if q["id"] == who), None) or who
+                nm = f"{pn} · {t.find('Name/EffectiveName').get('Value')}"  # who plays it, first so Live's narrow header shows it
+                als.setv(t, "Name/EffectiveName", nm); als.setv(t, "Name/UserName", nm)
                 als.route_midi_input(t, rig.get("midi_port"), rig.get("midi_channel"))
                 als.set_monitoring(t, als.MONITOR_AUTO if clips else als.MONITOR_IN, armed=bool(clips))
                 sounding = [i for i in L if LU.intervals(song, part, secs[i])]

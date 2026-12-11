@@ -104,7 +104,7 @@ class Names(unittest.TestCase):
                 for pid, ns in by_part.items():
                     self.assertTrue(set(ns) <= set(tracks), (lid, pid, ns))
             self.assertEqual(by_part["vox"], ["Vocal (live: Matt)", "Vox (backing)"])
-            self.assertEqual(by_part["bass"], ["⚠ Bass"])
+            self.assertEqual(by_part["bass"], ["Matt · ⚠ Bass"])
             self.assertEqual(LE.expected_scenes(song), ["Verse (bar 1)", "Chorus (bar 3)", "STOP"])
 
     def test_mix_plan_shared_tracks(self):

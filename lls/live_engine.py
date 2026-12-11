@@ -59,6 +59,9 @@ def expected_tracks(song, band, lineup_id):
                 M = sorted(M + A)
         if M or L:
             n = name if (part.get("instrument") or {}).get("type") == "analoglab" else "⚠ " + name
+            if L:
+                who, _ = live_rig(per, L)
+                n = f"{next((q.get('name') for q in band.get('performers', []) if q['id'] == who), None) or who} · {n}"
             parts_tracks.append(n); mine.append(n)
         if D: drum_groups.setdefault(live_rig(per, D), []).append(part["id"])
 
