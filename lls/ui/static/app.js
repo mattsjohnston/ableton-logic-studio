@@ -1590,21 +1590,37 @@ function openDialog(html, cls = '') {
 }
 function closeDialog() { const d = $('#dlg'); if (d.open) d.close(); }
 
+// Calls done(value) once with the clicked button's value ('ok' / 'cancel'), Escape -> 'cancel'. Doesn't rely on the
+// dialog 'close' event alone: some Chrome builds never fire it, which left Delete song (and every prompt) doing nothing.
+function onDialogDone(d, done) {
+  const form = d.querySelector('form');
+  let settled = false;
+  const finish = (v) => {
+    if (settled) return; settled = true;
+    form?.removeEventListener('submit', onSubmit); d.removeEventListener('close', onClose); d.removeEventListener('cancel', onCancel);
+    if (d.open) d.close(v);
+    done(v);
+  };
+  const onSubmit = (e) => finish(e.submitter?.value ?? d.returnValue);
+  const onClose = () => finish(d.returnValue);
+  const onCancel = () => finish('cancel');
+  form?.addEventListener('submit', onSubmit); d.addEventListener('close', onClose); d.addEventListener('cancel', onCancel);
+}
 function promptDialog(title, label, value = '') {
   return new Promise((resolve) => {
     const d = openDialog(`<form method="dialog"><div class="dlg-h"><b>${esc(title)}</b></div>
       <div class="dlg-b"><label class="field">${esc(label)}<input class="inp" name="v" value="${esc(value)}" autofocus required></label></div>
       <div class="dlg-f"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">OK</button></div></form>`, 'small');
     const inp = d.querySelector('input'); inp.select();
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (inp.value.trim()) d.close('ok'); } });
-    d.addEventListener('close', () => resolve(d.returnValue === 'ok' ? inp.value.trim() || null : null), { once: true });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (inp.value.trim()) d.querySelector('button[value=ok]').click(); } });
+    onDialogDone(d, (v) => resolve(v === 'ok' ? inp.value.trim() || null : null));
   });
 }
 function confirmDialog(title, msg, ok = 'OK') {
   return new Promise((resolve) => {
     const d = openDialog(`<form method="dialog"><div class="dlg-h"><b>${esc(title)}</b></div><div class="dlg-b">${esc(msg)}</div>
       <div class="dlg-f"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok" autofocus>${esc(ok)}</button></div></form>`, 'small');
-    d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true });
+    onDialogDone(d, (v) => resolve(v === 'ok'));
   });
 }
 
