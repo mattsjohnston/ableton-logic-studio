@@ -478,7 +478,7 @@ VIEWS.arrange = {
 };
 
 // ---------- preview playback (Web Audio; see preview.js)
-const PV = new Preview((st) => { S.pv.state = st; if (S.view === 'arrange' && $('#transport')) renderTransport(); });
+const PV = new Preview((st) => { S.pv.state = st; if (S.view === 'arrange' && $('#transport')) renderTransport(); if (S.view === 'lineup' && typeof audMark === 'function') audMark(); });
 let TIP = null;
 const spb = () => 60 / S.song.tempo;
 const songSecs = () => totalBeats() * spb();
@@ -961,15 +961,60 @@ function boardPlacement() {
   return place;
 }
 
+// ---------- audition: hear one part on its own from the Lineup board (browser preview engine, looping one section)
+const AUD = { pid: null, sid: null };
+function busiestSection(p) {
+  const a = S.activity?.parts?.[p.id], bp = bpb();
+  let best = null, score = -1;
+  for (const s of S.song.sections) {
+    let sc = 0;
+    if (a?.bars) for (let b = Math.floor(s.start / bp); b < Math.ceil(s.end / bp); b++) sc += a.bars[b] || 0;
+    if (sc > score) { score = sc; best = s; }
+  }
+  return best;
+}
+function audStop() { AUD.pid = AUD.sid = null; pvTok++; PV.stop(); audMark(); }
+function audMark() {
+  for (const b of document.querySelectorAll('.aud-btn')) {
+    const on = b.dataset.part === AUD.pid && (PV.playing || PV.preparing);
+    b.setAttribute('aria-pressed', on); b.textContent = on ? '■' : '▶';
+  }
+  for (const c of document.querySelectorAll('.card .strip i[data-sid]'))
+    c.classList.toggle('aud', c.dataset.part === AUD.pid && c.dataset.sid === AUD.sid && (PV.playing || PV.preparing));
+}
+async function audition(pid, sid) {
+  const p = partById(pid); if (!p) return;
+  if (AUD.pid === pid && (!sid || AUD.sid === sid) && (PV.playing || PV.preparing)) { audStop(); return; }
+  if (!stemOf(p) && !synthOf(p)) { toast(`${p.name}: no stem and no MIDI to play. Export it from Logic and re-link stems`, true); return; }
+  const s = (sid && secById(sid)) || busiestSection(p); if (!s) return;
+  const k = spb(), tok = ++pvTok, slug = S.slug;
+  AUD.pid = pid; AUD.sid = s.id; audMark();
+  const plan = { sources: [], synths: [], loop: { a: s.start * k, b: s.end * k }, tempo: S.song.tempo, bpb: bpb(), total: songSecs() };
+  if (stemOf(p)) plan.sources.push({ key: `${slug}/${p.id}`, url: `/api/songs/${encodeURIComponent(slug)}/stem/${encodeURIComponent(p.id)}`, pid: p.id, windows: null });
+  else {
+    const notes = await loadNotes(p.id);
+    if (tok !== pvTok || slug !== S.slug) return;
+    if (!notes?.length) { AUD.pid = null; audMark(); toast(`${p.name}: no MIDI notes`, true); return; }
+    plan.synths.push({ pid: p.id, voice: voiceFor(p), windows: null,
+      notes: notes.map((n) => [n[1] * k, Math.max(0.02, n[2] * k), n[0], n[3] ?? 100]).sort((a, b) => a[0] - b[0]) });
+  }
+  PV.setGains(() => 1); PV.setClick(false); PV.setVolume(S.pv.vol);
+  await PV.play(plan.loop.a, plan);
+  if (tok === pvTok) audMark();
+}
+
 function card(p) {
   const strip = S.song.sections.map((s) => {
     const act = secActivity(p.id, s), t = effT(p, s.id);
-    return `<i class="${act ? 'on' : ''}" style="--tc:var(--t-${t})" data-tip-rich="cell" data-part="${esc(p.id)}" data-sid="${esc(s.id)}"></i>`;
+    return `<i class="${act ? 'on' : ''}" style="--tc:var(--t-${t})" data-tip-rich="cell" data-part="${esc(p.id)}" data-sid="${esc(s.id)}" data-act="audition"></i>`;
   }).join('');
   const t = lineupT(p), hl = S.highlight?.part === p.id;
+  const can = stemOf(p) || synthOf(p), on = AUD.pid === p.id && (PV.playing || PV.preparing);
+  const aud = `<button class="aud-btn" data-act="audition" data-part="${esc(p.id)}" aria-pressed="${on}" ${can ? '' : 'disabled'}
+     data-tip="${can ? `Listen to this part on its own&#10;Loops its busiest section${synthOf(p) ? ' (browser synth: a rough idea of the notes, not the real sound)' : ''}. Click a section in the strip to hear that one` : 'Nothing to play: no stem or MIDI'}">${on ? '■' : '▶'}</button>`;
   return `<div class="card ${hl ? 'hl' : ''}" draggable="true" tabindex="0" data-part="${esc(p.id)}" data-dragpart="${esc(p.id)}"
      data-tip-rich="part" data-tip-pos="right">
-    <div class="c1"><span class="issue-dot"></span><span class="cname">${esc(p.name)}</span>
+    <div class="c1">${aud}<span class="issue-dot"></span><span class="cname">${esc(p.name)}</span>
     ${chip(t, `data-act="tmenu" data-part="${esc(p.id)}"`, 'mini')}</div>
     <div class="c2">${instBadge(p)}<div class="strip">${strip}</div></div></div>`;
 }
@@ -1690,6 +1735,7 @@ async function openInLive() {
 function onAct(act, el, ev) {
   const pid = el.dataset.part;
   switch (act) {
+    case 'audition': ev?.stopPropagation?.(); audition(pid, el.dataset.sid); break;
     case 'tmenu': {
       const p = partById(pid);
       menuAt(el, treatmentItems(lineupT(p), (t) => mutate(() => setLineupT(pid, t)), `${p.name} · ${lineup().name}`));
