@@ -10,3 +10,4 @@ songs/*/stems/
 .claude/
 songs/*/song.json.bak
 *.llsong
+*.json.bak

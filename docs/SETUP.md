@@ -36,6 +36,9 @@ Double-click **`LLS.command`**. The app opens at http://127.0.0.1:8765. The **?*
 4. **Build → Open in Live** to rehearse. **Setlists → Build show** for the gig (one Live set per song plus phone fallback mixes).
 5. **Send a song to the other Matt**: song menu → **Export song package…** gives you a `.llsong` file. He uses **Import song package…**.
 
+## Getting updates
+Double-click **`Update.command`**. It pulls the latest code, installs any new packages, stops the app if it's running and starts it again. Your stems, samples and built sets are not touched. If the update clashes with files you changed, it stops and changes nothing.
+
 ## If something's wrong
 - Run `./.venv/bin/python -m lls doctor`, or open Claude Code in this folder and say *"run the doctor and fix what it finds"*.
 - Live won't open a built set → update Live to the latest 12.x.

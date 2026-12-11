@@ -668,7 +668,7 @@
   ],
   "warnings": [
     "2 audio file(s) listed by Logic were not found inside Media/Audio Files and cannot be copied yet: /Library/Audio/Apple Loops/Apple/19 Transition Effects/Full Power Riser 01.caf, /Library/Audio/Apple Loops/Apple/02 Electro House/Boomer FX 01.caf",
-    "This project references 16 software-instrument file(s). MIDI notes were transferred as native MIDI tracks (and exported to MIDI/), but the software instruments and their settings are not transferred \u2014 reload them manually in Ableton.",
+    "This project references 16 software-instrument file(s). MIDI notes were transferred as native MIDI tracks (and exported to MIDI/), but the software instruments and their settings are not transferred — reload them manually in Ableton.",
     "Excluded 170 unused or unreferenced audio file(s) from the selected Logic alternative.",
     "10 take folder(s) play their comp or active take here, read from the Logic project on 5 track(s): Golden Era Plate (1st half Chorus), Golden Era Plate (2nd Half Chorus), Golden Era Plate (Transition Vocals), Golden Era Plate (Verse Alt 2), Phone Filter (Verse). Compare these with Logic, or flatten the take folders in Logic before converting.",
     "2 audio file(s) referenced by the arrangement are not in the audio folder and were skipped: Boomer FX 01.caf, Full Power Riser 01.caf",
@@ -801,6 +801,6 @@
   "mix": "stems/export/mix.wav",
   "options": {
     "cues": true,
-    "auto_advance": false
+    "auto_advance": true
   }
 }

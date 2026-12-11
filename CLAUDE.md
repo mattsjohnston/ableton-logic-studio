@@ -2,6 +2,32 @@
 
 A band tool. It converts Logic Pro songs into Ableton Live 12 Session sets, with one Live set per song and a re-mappable lineup. Python package `lls` plus a local web UI (`python -m lls ui`, http://127.0.0.1:8765). Mac only. The stage show must run in Live **without this tool running**.
 
+## Who uses this: two Macs, one repo
+Two bandmates run this locally, each on their own Mac. There is no server. Code and song data move between them only through this GitHub repo (`origin`, branch `main`):
+- **Matt J** (Matt Johnston) owns the repo and writes code. His Mac user is `mattjohnston`, his git user is "Matt Johnston" and his GitHub account is `mattsjohnston`.
+- **Matt T** is the other bandmate. **He is not a coder.** If `whoami` isn't `mattjohnston`, assume you're talking to Matt T.
+
+Changes made on one Mac reach the other when they're pushed and the other Mac runs `Update.command`, which pulls and restarts the app. Work on `main` directly, with no branches or PRs. Never force-push.
+
+### Working with Matt T
+- Talk in plain language, in band and music terms rather than git or code terms. Say what you'll change and why. Don't show diffs or git output unless he asks.
+- **Before a code change**, sync first (see below) so you're working on the latest version.
+- **After a code change**, run the tests and check that it works. Then ask: *"Want me to save this so Matt J gets it too?"*
+  - If yes: commit with a plain one-line message (e.g. "Fix: Logic projects can be picked in the import dialog (Matt T)"), sync, then push. Tell him it's saved.
+  - If no: leave it uncommitted. Tell him the change is only on his Mac for now and that he can ask you to save it later.
+- If the push is refused for permissions, Matt T needs collaborator access on the repo from Matt J, plus `gh auth login` on his Mac. Walk him through the login. He should text Matt J about the access.
+
+### Syncing and conflicts (on either Mac; handle them yourself, don't hand them to Matt T)
+- Sync: commit what should be saved, then `git pull --rebase --autostash`, then push if there's something to push.
+- **Code conflicts**: resolve them yourself so both sides' intent is kept. Run the tests before continuing.
+- **Song and band data conflicts** (`songs/*/song.json`, `band.json`, `setlists/*.json`) are band decisions:
+  - Merge field by field when the two sides changed different things.
+  - When both sides changed the *same* value (a section name, who plays a part, a tempo), ask in plain words which to keep and show both values.
+  - Check that the JSON still parses afterwards.
+- Never leave the repo mid-rebase or with conflict markers. If you're stuck, `git rebase --abort` restores the previous state.
+- Never throw away either person's changes (`reset --hard`, `checkout --`, `stash drop`, `clean`) without an explicit OK.
+- `Update.command` does fast-forward first, then rebase with autostash. If it can't combine the changes automatically, it rolls back and tells the user to ask Claude Code. When you see that message, do the steps above. If an autostash is still in `git stash list`, apply it and resolve the conflicts.
+
 ## First-time setup on a new Mac (do this when asked to "set it up")
 1. Check prerequisites: Ableton Live 12 (Suite preferred) in /Applications, Arturia Analog Lab V (`/Library/Audio/Plug-Ins/Components/Analog Lab V.component`), Logic Pro. Missing ones are the user's to install. Tell them and don't try.
 2. Run `./Setup.command` (non-interactive: `yes "" | ./Setup.command`). It builds `.venv` from Python ≥3.11 and installs `requirements.txt`. If no Python ≥3.11 exists it installs `uv` from astral.sh, then the AbletonOSC Remote Script (pinned commit, bound to 127.0.0.1).

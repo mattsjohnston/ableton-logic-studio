@@ -978,8 +978,8 @@ class Handler(BaseHTTPRequestHandler):
         elif kind == "llsong":
             tries = [f'POSIX path of (choose file of type {{"llsong"}} with prompt "{prompts[kind]}")',
                      f'POSIX path of (choose file with prompt "{prompts[kind]}")']
-        else:  # .logicx is a package: typed choose file first, then untyped choose file / choose folder
-            tries = [f'POSIX path of (choose file of type {{"com.apple.logic-project", "public.folder"}} with prompt "{prompts[kind]}")',
+        else:  # .logicx is a package (UTI com.apple.logicx.project); "logicx" matches by extension if the UTI isn't registered
+            tries = [f'POSIX path of (choose file of type {{"com.apple.logicx.project", "logicx"}} with prompt "{prompts[kind]}")',
                      f'POSIX path of (choose file with prompt "{prompts[kind]}")',
                      f'POSIX path of (choose folder with prompt "{prompts[kind]}")']
         err = ""
