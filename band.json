@@ -92,6 +92,24 @@
           "audio_input": 2
         }
       ]
+    },
+    {
+      "id": "noor",
+      "name": "Noor",
+      "roles": [
+        "guitar",
+        "percussion",
+        "keys"
+      ],
+      "rigs": [
+        {
+          "id": "noor-rig-1",
+          "kind": "guitar",
+          "controller": "",
+          "midi_port": null,
+          "midi_channel": null
+        }
+      ]
     }
   ]
 }

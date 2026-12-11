@@ -678,8 +678,108 @@
   "lineups": {
     "default": {
       "description": "Everything plays back; vocals live",
-      "assignments": {},
-      "performers": [],
+      "assignments": {
+        "phone-filter-verse": {
+          "treatment": "backing-audio"
+        },
+        "golden-era-plate-1st-half-chorus": {
+          "treatment": "live-vocal",
+          "performer": "matt-t",
+          "rig": "matt-vox"
+        },
+        "golden-era-plate-2nd-half-chorus": {
+          "treatment": "live-vocal",
+          "performer": "matt-t",
+          "rig": "matt-vox"
+        },
+        "golden-era-plate-verse-alt-2": {
+          "treatment": "live-vocal",
+          "performer": "matt-t",
+          "rig": "matt-vox"
+        },
+        "golden-era-plate-transition-vocals": {
+          "treatment": "live-vocal",
+          "performer": "matt-t",
+          "rig": "matt-vox"
+        },
+        "fx-2-studio-cuts": {
+          "treatment": "live-drums",
+          "performer": "drummer",
+          "rig": "drummer-kit"
+        },
+        "crash-hollywood-haze": {
+          "treatment": "live-drums",
+          "performer": "drummer",
+          "rig": "drummer-kit"
+        },
+        "shaker-1-flashback": {
+          "treatment": "live-drums",
+          "performer": "drummer",
+          "rig": "drummer-kit"
+        },
+        "snare-2-deep-end": {
+          "treatment": "live-drums",
+          "performer": "drummer",
+          "rig": "drummer-kit"
+        },
+        "hi-hat-1-lowtech-funk": {
+          "treatment": "live-drums",
+          "performer": "drummer",
+          "rig": "drummer-kit"
+        },
+        "tom-low-flashback": {
+          "treatment": "live-drums",
+          "performer": "drummer",
+          "rig": "drummer-kit"
+        },
+        "kick-1-flashback": {
+          "treatment": "live-drums",
+          "performer": "drummer",
+          "rig": "drummer-kit"
+        },
+        "kick-2-flashback": {
+          "treatment": "live-drums",
+          "performer": "drummer",
+          "rig": "drummer-kit"
+        },
+        "inst-4": {
+          "treatment": "live-midi",
+          "performer": "matt-j",
+          "rig": "keys-2-keys"
+        },
+        "amped-synth-lead": {
+          "treatment": "live-guitar",
+          "performer": "noor",
+          "rig": "noor-rig-1"
+        },
+        "lead-line-synth": {
+          "treatment": "live-midi",
+          "performer": "matt-t",
+          "rig": "matt-keys"
+        },
+        "bass-line": {
+          "treatment": "live-guitar",
+          "performer": "bassist",
+          "rig": "bassist-di"
+        },
+        "verse-backing-synth": {
+          "treatment": "live-midi",
+          "performer": "matt-j",
+          "rig": "keys-2-keys"
+        },
+        "new-vision": {
+          "treatment": "live-midi",
+          "performer": "matt-t",
+          "rig": "matt-keys"
+        }
+      },
+      "performers": [
+        "matt-t",
+        "matt-j",
+        "drummer",
+        "bassist",
+        "noor"
+      ],
       "name": "Default"
     },
     "four": {

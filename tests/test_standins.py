@@ -86,6 +86,7 @@ class RealSong(unittest.TestCase):
             for pid, name in (("snare-2-deep-end", "Snare 2 - Deep End"), ("hi-hat-1-lowtech-funk", "Hi-Hat 1 - LowTech Funk")):
                 part = next(p for p in song["parts"] if p["id"] == pid)
                 if LU.has_stem(song, part): continue  # stem exists on this machine: normal audio path
+                if song["lineups"]["default"]["assignments"].get(pid, {}).get("treatment", "").startswith("live-"): continue  # played live (e-kit), no stand-in
                 t = tracks.get(name)
                 self.assertIsNotNone(t, name)
                 self.assertEqual(len(t.findall(".//OriginalSimpler")), 1, name)
