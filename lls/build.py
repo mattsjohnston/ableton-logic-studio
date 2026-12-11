@@ -404,6 +404,8 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
         if env.find("EnvelopeTarget/PointeeId").get("Value") == tid:
             for fe in env.iter("FloatEvent"): fe.set("Value", str(tempo))
     als.setv(ls, "GlobalQuantisation", 4)  # 1 bar
+    if ls.find("SelectedDocumentViewInMainWindow") is not None:
+        als.setv(ls, "SelectedDocumentViewInMainWindow", 1)  # open in Session View (0 = Arrangement)
     als.setv(ls, "NextPointeeId", ids.next + 100)
 
     bad = als.validate(root)
