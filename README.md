@@ -28,7 +28,8 @@ Turns Logic Pro songs into Ableton Live Session sets for a 1–6 person synthwav
    - `python -m lls lineup suggest songs/<slug> matt keys-2 drummer bassist --save four`
    - `python -m lls lineup validate songs/<slug> four`
    - `python -m lls build songs/<slug> four`
-6. Show: the **Setlists** tab (create/reorder songs, lineup + notes per song, **Build show**, **Reveal in Finder**), or `python -m lls setlist build setlists/<name>.json`, gives one Live set per song in show order, a printable running order, and phone fallback mixes (with a click-left variant). See `docs/stage-setup.md`.
+6. Show: the **Setlists** tab (create/reorder songs, lineup + notes per song, **Build show**, **Reveal in Finder**), or `python -m lls setlist build setlists/<name>.json`, gives Live sets in show order (**Live files**: one per song, the whole show in one, or blocks), a printable running order, and phone fallback mixes (with a click-left variant). See `docs/stage-setup.md`.
+7. Gig: the **Show** page (`/show`, button in the top bar) is a phone/iPad remote: setlist, current section and bars left, who plays what, and one context-aware **Go** (next section → STOP at the song's end → open the next song's set → start it), plus Back/Stop and tap-to-cue. **Phones** turns on a LAN listener (port 8770, Show page and `/api/show/*` only, per-Mac key in `out/show-remote.json`). Bluetooth page-turner pedals work as keys; MIDI pedals via Web MIDI in Chrome. Live still runs the show: if the UI dies, Live keeps playing (`lls/show.py`).
 
 ## What a built set contains
 - One scene per section, plus a **STOP** scene; scene tempo; launch quantize 1 bar.

@@ -48,9 +48,21 @@ Live engine (AbletonOSC, lls.live_engine; the OSC reply port is bound on first u
   POST /api/live/stop                     -> stops all clips and the transport
   POST /api/live/mix                      <- {slug, lineup_id, solo: [part], mute: [part]} | {tracks: {name: {mute, solo}}}
                                               -> {tracks: [{index, name, parts, mute, solo}], unmapped: [part]}
+Show mode (lls.show; the /show page, for a phone or iPad on the music stand):
+  GET  /api/show/state?setlist=           -> {setlists, setlist: {slug, name, built, songs: [{i, slug, title, lineup, notes,
+                                              tempo, built}]}, live: {connected, playing, tempo, scene, fired}, loaded:
+                                              {slug, title, lineup, index} | null, sections: [...], bpb, bars_left, ended,
+                                              opening, remote (local requests only): {on, port, urls}}
+  POST /api/show/go                       <- {setlist}  context-aware Go: next section / open next song / start the song
+  POST /api/show/fire                     <- {scene}    launch a scene of the open set (scene = number of sections: STOP)
+  POST /api/show/stop                     -> stops all clips
+  POST /api/show/open                     <- {setlist, i, force?}  opens that song's built show set in Live (force: while playing)
+  POST /api/show/remote                   <- {on} (local only) starts/stops the LAN listener for phones
+  The LAN listener (port 8770, all interfaces) only serves the Show page and /api/show/*, and only with the per-Mac key
+  from out/show-remote.json (?k= on the link, then a cookie). The main UI stays on 127.0.0.1.
 validate/suggest/build need lls.lineup; without it they answer 501.
 """
-import hashlib, importlib, inspect, itertools, json, os, re, shutil, subprocess, sys, tempfile, threading, time, traceback, wave
+import glob, hashlib, hmac, importlib, inspect, itertools, json, os, re, shutil, subprocess, sys, tempfile, threading, time, traceback, wave
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -479,6 +491,9 @@ class Handler(BaseHTTPRequestHandler):
     quiet = False
     live_link = None                # None -> lls.live_engine.link() (process-wide OSC client); tests inject one
     live_open_timeout = 20.0        # POST /api/live/open: seconds to wait for Live to load the set
+    show = None                     # shared show-mode state (make_server); the LAN listener's handler shares it
+    remote_key = None               # set only on the LAN listener's handler class
+    REMOTE_PATHS = ("/", "/show", "/static/show.js", "/static/show.css")
 
     def log_message(self, fmt, *args):
         if not self.quiet: sys.stderr.write("[ui] " + fmt % args + "\n")
@@ -531,11 +546,22 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
         if host not in ("127.0.0.1", "localhost", "::1"): raise ApiError(403, "local requests only")
 
+    def check_access(self, path):
+        if not self.remote_key: return self.local_only()
+        # LAN listener: Show page + /api/show/* only, and only with the key (?k= once, then the cookie it sets)
+        if not (path in self.REMOTE_PATHS or path.startswith("/api/show/")): raise ApiError(404, "not found")
+        cookie = dict(c.strip().split("=", 1) for c in (self.headers.get("Cookie") or "").split(";") if "=" in c)
+        given = self.query.get("k") or cookie.get("lls_show") or ""
+        if not hmac.compare_digest(given.encode(), self.remote_key.encode()):
+            raise ApiError(403, "This link is missing the show key. Open the link shown on the laptop's Show page.")
+        if self.query.get("k"): self._set_cookie = True
+
     def dispatch(self, method):
         u = urlparse(self.path)
         path, self.query = u.path, {k: v[-1] for k, v in parse_qs(u.query).items()}
+        self._set_cookie = False
         try:
-            self.local_only()
+            self.check_access(path)
             if path.startswith("/api/"):
                 return self.api(method, [unquote(p) for p in path[5:].split("/") if p])
             if method != "GET": raise ApiError(405, "method not allowed")
@@ -582,7 +608,8 @@ class Handler(BaseHTTPRequestHandler):
             pass  # the browser aborted (seek / reload)
 
     def static(self, path):
-        rel = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
+        if path == "/show" or (self.remote_key and path == "/"): rel = "show.html"
+        else: rel = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
         if rel.startswith("static/"): rel = rel[7:]
         full = os.path.realpath(os.path.join(STATIC, rel))
         if not full.startswith(os.path.realpath(STATIC) + os.sep) or not os.path.isfile(full):
@@ -591,6 +618,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", MIME.get(os.path.splitext(full)[1], "application/octet-stream"))
         self.send_header("Content-Length", str(len(data)))
+        if self._set_cookie:
+            self.send_header("Set-Cookie", f"lls_show={self.remote_key}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly")
         self.send_header("Cache-Control", "no-cache")
         self.end_headers(); self.wfile.write(data)
 
@@ -647,6 +676,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True})
         if seg == ["open-in-live"] and method == "POST": return self.api_open(self.body())
         if seg[:1] == ["live"] and len(seg) == 2: return self.api_live(method, seg[1])
+        if seg[:1] == ["show"] and len(seg) == 2: return self.api_show(method, seg[1])
         raise ApiError(404, f"no route {method} /api/{'/'.join(seg)}")
 
     def list_songs(self):
@@ -917,6 +947,222 @@ class Handler(BaseHTTPRequestHandler):
                                         "message": "Waiting for Live (check for a save dialog)"})
         raise ApiError(404, f"no route {method} /api/live/{what}")
 
+    # ---- Show mode (lls.show) ----
+    def _show_setlist(self, slug):
+        """(all setlists, the chosen one): its songs and the Live files of its built show. Files come from the build's
+        show.json (any mode); for shows built before show.json existed, one file per song is assumed."""
+        S = self.show
+        sls = [x for x in self.list_setlists() if not x.get("error")]
+        slug = slug or S["setlist"]
+        if not any(x["slug"] == slug for x in sls): slug = sls[0]["slug"] if sls else None
+        if not slug: return sls, None
+        S["setlist"] = slug
+        sl = read_json(self.setlist_path(slug)); base = self.built_setlist_dir(sl, slug)
+        songs = []
+        for i, e in enumerate(sl.get("songs") or []):
+            try: song = read_json(os.path.join(self.songs_dir, e["song"], "song.json"))
+            except (OSError, ValueError, ApiError): song = None
+            songs.append({"i": i, "slug": e["song"], "title": song["title"] if song else e["song"],
+                          "lineup": e.get("lineup") or "default", "notes": e.get("notes") or "",
+                          "tempo": song.get("tempo") if song else None, "built": False, "missing": song is None,
+                          "file": None, "n_sections": len(song["sections"]) if song else 0})
+        files = []
+        try: man = read_json(os.path.join(base, "show.json"))
+        except (OSError, ValueError, ApiError): man = None
+        if man and [x.get("slug") for f in man.get("files", []) for x in f.get("songs", [])] == [x["slug"] for x in songs]:
+            for f in man["files"]:
+                p = os.path.join(base, f["als"])
+                files.append({"als": p, "scenes": f.get("scenes"), "songs": [{"i": x["i"], "first_scene": x["first_scene"],
+                                                                              "n_sections": x["n_sections"]} for x in f["songs"]]})
+        else:   # older per-song build (no show.json): NN <Title> Project/*.als, scene names from the song
+            from lls import live_engine as LE
+            for x in songs:
+                proj = os.path.join(base, f"{x['i'] + 1:02d} {_safe_name(x['title'])} Project")
+                als = sorted(glob.glob(os.path.join(glob.escape(proj), "*.als")), key=os.path.getmtime)
+                if not als or x["missing"]: continue
+                try: scenes = LE.expected_scenes(self._live_song(x["slug"])["song"])
+                except ApiError: scenes = None
+                files.append({"als": als[-1], "scenes": scenes, "songs": [{"i": x["i"], "first_scene": 0, "n_sections": x["n_sections"]}]})
+        for fi, f in enumerate(files):
+            if not os.path.isfile(f["als"]): continue
+            for x in f["songs"]:
+                songs[x["i"]].update(built=True, file=fi, first_scene=x["first_scene"])
+        return sls, {"slug": slug, "name": sl.get("name") or slug, "mode": sl.get("mode") or "per-song", "songs": songs,
+                     "_files": files, "built": os.path.isfile(os.path.join(base, "running-order.html"))}
+
+    def _show_state(self, slug):
+        from lls import show as SH
+        S = self.show
+        sls, sl = self._show_setlist(slug)
+        snap = self._snap()
+        live = {k: snap.get(k) for k in ("connected", "busy", "error", "playing", "tempo", "scene", "fired")}
+        st = {"setlists": sls, "setlist": sl, "live": live, "loaded": None, "sections": [], "bpb": 4, "bars_left": None,
+              "ended": False, "opening": None, "foreign": None, "scene": None, "fired": None}
+        files = (sl or {}).get("_files") or []
+        fi = self._show_match(sl, snap)
+        n = 0
+        if fi is not None:
+            f = files[fi]
+            sc, fired = snap.get("scene") if snap.get("playing") else None, snap.get("fired")
+            mine = lambda x, s: s is not None and x["first_scene"] <= s <= x["first_scene"] + x["n_sections"]
+            cur = next((x for x in f["songs"] if mine(x, sc)), None)
+            with S["lock"]:
+                if cur is None: cur = next((x for x in f["songs"] if x["i"] == S["current"]), f["songs"][0])
+                S["current"] = cur["i"]
+            e = sl["songs"][cur["i"]]
+            first = cur["first_scene"]
+            local = lambda s: s - first if mine(cur, s) else None
+            st["loaded"] = {"slug": e["slug"], "title": e["title"], "lineup": e["lineup"], "index": cur["i"], "file": fi,
+                            "songs_in_file": len(f["songs"])}
+            st["scene"], st["fired"] = local(sc), local(fired)
+            try:
+                info = self._live_song(e["slug"])
+                try: plan = self._need_lineup().resolve(info["song"], self._band({}), e["lineup"])
+                except Exception:  # noqa: BLE001 — who-plays-what is a nicety
+                    plan = None
+                people = {p["id"]: p.get("name") or p["id"] for p in self._band({}).get("performers", [])}
+                rows, bpb = SH.section_rows(info["song"], plan, people)
+            except ApiError:
+                rows, bpb = [], 4
+            n = len(rows)
+            st.update(sections=rows, bpb=bpb)
+            if st["scene"] is not None and st["scene"] < n:
+                st["bars_left"] = SH.bars_left(snap.get("offset"), rows[st["scene"]]["beats"], bpb)
+        elif snap.get("connected"):
+            other = self._live_loaded(snap)
+            st["foreign"] = other["title"] if other else None
+        with S["lock"]:
+            if st["loaded"]:
+                S["tracker"].observe((sl["slug"], fi, st["loaded"]["index"]), n, snap.get("playing") and st["scene"] is not None, st["scene"])
+            st["ended"] = bool(st["loaded"]) and S["tracker"].ended
+            op = S["opening"]
+            if op and ((fi is not None and fi == op["file"] and sl["slug"] == op["setlist"]) or time.time() - op["at"] > 90):
+                S["opening"] = op = None
+            st["opening"] = {k: v for k, v in op.items() if k != "at"} if op else None
+            st["_act"] = act = self._show_go_plan(st, sl, n)
+        st["go"] = {"action": act[0], "label": act[2], "sub": act[3]}
+        if not self.remote_key:
+            st["remote"] = {"on": S["remote_srv"] is not None, "port": S["remote_port"],
+                            "urls": [f"http://{a}:{S['remote_port']}/?k={S['remote_cfg']['key']}" for a in SH.lan_addresses()]
+                            if S["remote_srv"] is not None else []}
+        return st, sl
+
+    def _show_match(self, sl, snap):
+        """Index of the show file open in Live (by scene names). Identical files (the same song twice): prefer the one
+        being opened, then the current song's."""
+        if not sl or not snap.get("connected"): return None
+        files = sl.get("_files") or []
+        m = [k for k, f in enumerate(files) if f["scenes"] and f["scenes"] == snap.get("scenes")]
+        if len(m) <= 1: return m[0] if m else None
+        S = self.show
+        for i in ((S["opening"] or {}).get("i"), S["current"]):
+            if i is not None and i < len(sl["songs"]) and sl["songs"][i]["file"] in m: return sl["songs"][i]["file"]
+        return m[0]
+
+    def _show_go_plan(self, st, sl, n):
+        """What Go would do now: (action, arg, label, sub). fire's arg is a scene of the open file. Call with show["lock"] held."""
+        from lls import show as SH
+        live, loaded, songs = st["live"], st["loaded"], (sl or {}).get("songs") or []
+        if not live.get("connected"): return ("none", None, "Go", "Live isn't connected")
+        if st["opening"]: return ("none", None, "Loading…", st["opening"]["title"])
+        if not loaded:
+            if songs: return ("open", 0, "Load first song", songs[0]["title"])
+            return ("none", None, "Go", "pick a setlist")
+        idx, first = loaded["index"], songs[loaded["index"]]["first_scene"]
+        has_next = idx + 1 < len(songs)
+        playing = bool(live.get("playing")) and st["scene"] is not None
+        a, arg = SH.go_action(n, playing, st["scene"], st["fired"], self.show["tracker"], has_next)
+        if a == "fire":
+            if arg >= n: return ("fire", first + arg, "End song", "stops at the next bar")
+            return ("fire", first + arg, "Next section" if playing else "Start", st["sections"][arg]["name"])
+        if a == "open_next":
+            nxt = songs[idx + 1]
+            if nxt["file"] is not None and nxt["file"] == loaded["file"]:
+                return ("fire", nxt["first_scene"], "Next song", nxt["title"])
+            return ("open", idx + 1, "Load next song", nxt["title"])
+        return ("none", None, "Go", arg)
+
+    def _show_open(self, sl, i, force=False):
+        """Bring setlist song i up: open its Live file, or, when that file is already open, select it (and start it
+        right away if Live is playing and force is set, so a jump inside one file stays gapless)."""
+        S = self.show
+        if not sl: raise ApiError(400, "pick a setlist first")
+        if not (isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(sl["songs"])): raise ApiError(400, "no such song in the setlist")
+        e = sl["songs"][i]
+        if e["missing"]: raise ApiError(409, f"song {e['slug']!r} is not on this Mac")
+        snap = self._snap()
+        playing = snap.get("playing") and snap.get("scene") is not None
+        files = sl["_files"]
+        if e["file"] is not None and self._show_match(sl, snap) == e["file"]:
+            with S["lock"]: S["current"] = i; S["tracker"] = type(S["tracker"])()
+            if playing and force:
+                self._link().fire(e["first_scene"])
+                return {"ok": True, "started": e["title"]}
+            return {"ok": True, "selected": e["title"]}
+        if playing and not force:
+            raise ApiError(409, "Live is playing: stop first (or confirm to switch anyway)")
+        als = files[e["file"]]["als"] if e["file"] is not None else None
+        if not als:   # not in the built show: the song's own newest build for that lineup
+            try:
+                cand = self._als_path(self._live_song(e["slug"])["song"], e["lineup"])
+                als = cand if os.path.isfile(cand) else None
+            except ApiError:
+                als = None
+        if not als: raise ApiError(409, f"{e['title']} isn't built yet: Setlists tab → Build show")
+        self.open_set(als)
+        with S["lock"]:
+            S["current"] = i
+            S["opening"] = {"i": i, "title": e["title"], "setlist": sl["slug"], "file": e["file"], "at": time.time()}
+        return {"ok": True, "opening": e["title"], "als": als}
+
+    def api_show(self, method, what):
+        S = self.show
+        if what == "state" and method == "GET":
+            st, _ = self._show_state(self.query.get("setlist"))
+            st.pop("_act", None)
+            if st["setlist"]: st["setlist"] = {k: v for k, v in st["setlist"].items() if k != "_files"}
+            return self.send_json(200, st)
+        if method != "POST": raise ApiError(405, "method not allowed")
+        body = self.body()
+        if what == "remote":
+            if self.remote_key: raise ApiError(403, "only from the laptop")
+            set_remote(type(self), bool(body.get("on")))
+            st, _ = self._show_state(body.get("setlist"))
+            return self.send_json(200, st["remote"])
+        if what == "stop":
+            self._snap_connected(); self._link().stop()
+            return self.send_json(200, {"ok": True})
+        if what == "open":
+            _, sl = self._show_setlist(body.get("setlist"))
+            return self.send_json(200, self._show_open(sl, body.get("i"), bool(body.get("force"))))
+        if what in ("fire", "go"):
+            st, sl = self._show_state(body.get("setlist"))
+            if not st["live"].get("connected"):
+                raise ApiError(409 if st["live"].get("busy") else 503, st["live"].get("error") or "Live is not answering")
+            if st["opening"]: return self.send_json(200, {"ok": True, "action": "none", "reason": "loading"})
+            n = len(st["sections"])
+            if what == "fire":   # scene: a section of the current song (n = its STOP row)
+                sc = body.get("scene")
+                if not (isinstance(sc, int) and not isinstance(sc, bool)) or not 0 <= sc <= n or not st["loaded"]:
+                    raise ApiError(400, "no such section in the open set")
+                act = ("fire", sl["songs"][st["loaded"]["index"]]["first_scene"] + sc)
+            else:
+                act = st["_act"]
+            if act[0] == "fire":
+                first = sl["songs"][st["loaded"]["index"]]["first_scene"]
+                local = act[1] - first
+                self._link().fire(act[1])
+                with S["lock"]:
+                    if 0 <= local <= n: S["tracker"].fired(local, n)
+                label = (act[3] if what == "go" and len(act) > 3 and act[2] == "Next song"
+                         else "STOP" if local >= n else st["sections"][local]["name"] if 0 <= local < n else str(act[1]))
+                return self.send_json(200, {"ok": True, "action": "fire", "scene": act[1], "label": label})
+            if act[0] == "open":
+                r = self._show_open(sl, act[1])
+                return self.send_json(200, {**r, "action": "open"})
+            return self.send_json(200, {"ok": True, "action": "none", "reason": act[3] if len(act) > 3 else act[1]})
+        raise ApiError(404, f"no route {method} /api/show/{what}")
+
     # ---- preview audio ----
     def api_stem(self, d, song, pid):
         if pid == "_mix": rel = song.get("mix")
@@ -1137,6 +1383,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, f"songs[{i}]: no song {e['song']!r}")
             if "lineup" in e and not (isinstance(e["lineup"], str) and e["lineup"]): raise ApiError(400, f"songs[{i}]: bad lineup")
             if "notes" in e and not isinstance(e["notes"], str): raise ApiError(400, f"songs[{i}]: notes must be text")
+            if "break_after" in e and not isinstance(e["break_after"], bool): raise ApiError(400, f"songs[{i}]: break_after must be true/false")
+        if sl.get("mode", "per-song") not in ("per-song", "single", "blocks"):
+            raise ApiError(400, "setlist.mode must be per-song, single or blocks")
 
     def built_setlist_dir(self, sl, slug):
         return os.path.join(self.setlists_out, _safe_name(sl.get("name") or slug))
@@ -1184,9 +1433,39 @@ def _safe_name(s):
     return re.sub(r'[/\\:*?"<>|]+', "-", s).strip()  # same as lls.setlist.safe
 
 
+def set_remote(handler_cls, on):
+    """Start/stop the LAN listener for phones (Show page only, key required) and remember the choice."""
+    from lls import show as SH
+    S = handler_cls.show
+    with S["lock"]:
+        srv = S["remote_srv"]
+        if on and srv is None:
+            remote = type("LlsShowRemote", (handler_cls,), {"remote_key": S["remote_cfg"]["key"]})
+            try:
+                srv = ThreadingHTTPServer((S["remote_host"], S["remote_port"]), remote)
+            except OSError as e:
+                raise ApiError(409, f"couldn't open port {S['remote_port']} for phones: {e.strerror or e}")
+            srv.daemon_threads = True
+            threading.Thread(target=srv.serve_forever, daemon=True, name="lls-show-remote").start()
+            S["remote_srv"] = srv
+        elif not on and srv is not None:
+            srv.shutdown(); srv.server_close(); S["remote_srv"] = None
+        if S["remote_cfg_path"] and S["remote_cfg"]["on"] != on:
+            S["remote_cfg"]["on"] = on
+            SH.save_remote_config(S["remote_cfg_path"], S["remote_cfg"])
+
+
 def make_server(root=".", port=8765, host="127.0.0.1", quiet=False, open_cmd=None, reveal_cmd=None, osascript=None,
-                live_link=None, live_open_timeout=None, downloads_dir=None, trash_dir=None):
-    handler = type("LlsHandler", (Handler,), {"root": os.path.abspath(root), "quiet": quiet, "jobs": Jobs(),
+                live_link=None, live_open_timeout=None, downloads_dir=None, trash_dir=None,
+                remote_port=None, remote_host="0.0.0.0", remote_cfg=None):
+    """remote_port: the Show page's LAN listener (default lls.show.REMOTE_PORT; started now if out/show-remote.json says on,
+    or later from the Show page). remote_cfg: {key, on} instead of reading/writing out/show-remote.json (tests)."""
+    from lls import show as SH
+    cfg_path = None if remote_cfg else os.path.join(os.path.abspath(root), "out", "show-remote.json")
+    show = {"lock": threading.RLock(), "tracker": SH.Tracker(), "setlist": None, "opening": None, "remote_srv": None, "current": None,
+            "remote_port": SH.REMOTE_PORT if remote_port is None else remote_port, "remote_host": remote_host,
+            "remote_cfg": remote_cfg or SH.remote_config(cfg_path), "remote_cfg_path": cfg_path}
+    handler = type("LlsHandler", (Handler,), {"root": os.path.abspath(root), "quiet": quiet, "jobs": Jobs(), "show": show,
                                               **({"live_link": live_link} if live_link else {}),
                                               **({"live_open_timeout": live_open_timeout} if live_open_timeout else {}),
                                               **({"open_cmd": open_cmd} if open_cmd else {}),
@@ -1194,7 +1473,11 @@ def make_server(root=".", port=8765, host="127.0.0.1", quiet=False, open_cmd=Non
                                               **({"osascript": osascript} if osascript else {}),
                                               **({"downloads_dir": downloads_dir} if downloads_dir else {}),
                                               **({"trash_dir": trash_dir} if trash_dir else {})})
-    return ThreadingHTTPServer((host, port), handler)
+    srv = ThreadingHTTPServer((host, port), handler)
+    if show["remote_cfg"].get("on"):
+        try: set_remote(handler, True)
+        except ApiError as e: sys.stderr.write(f"[ui] show remote: {e.message}\n")
+    return srv
 
 
 def main(argv):
@@ -1206,6 +1489,8 @@ def main(argv):
         else: raise SystemExit(f"unknown option {a}\nusage: python -m lls ui [--port 8765] [--root DIR]")
     srv = make_server(root, port)
     print(f"lls ui → http://127.0.0.1:{srv.server_address[1]}/   (root {os.path.abspath(root)}; Ctrl-C to stop)")
+    if srv.RequestHandlerClass.show["remote_srv"] is not None:
+        print(f"Show remote for phones: port {srv.RequestHandlerClass.show['remote_port']} (link on the Show page)")
     from lls import liveapp
     try:
         print(f"Live: {liveapp.find_live().describe()}  ({liveapp.find_live().path})")

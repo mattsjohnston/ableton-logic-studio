@@ -57,5 +57,62 @@ class Setlist(unittest.TestCase):
         self.assertTrue(r["fallback"][0]["missing"])  # MIDI-only parts without stems
 
 
+class Modes(unittest.TestCase):
+    """mode: per-song / single / blocks -> which songs share a Live file; single/blocks merge them (lls.showset)."""
+    def test_groups(self):
+        sl = {"songs": [{"song": "a"}, {"song": "b", "break_after": True}, {"song": "c"}, {"song": "d", "break_after": True}]}
+        self.assertEqual(setlist.groups(sl), [[0], [1], [2], [3]])
+        self.assertEqual(setlist.groups({**sl, "mode": "single"}), [[0, 1, 2, 3]])
+        self.assertEqual(setlist.groups({**sl, "mode": "blocks"}), [[0, 1], [2, 3]])   # a break after the last song is ignored
+
+    @unittest.skipUnless(HAVE_LIVE, "needs Ableton Live 12 (builds copy Live's template)")
+    def test_single_file_show(self):
+        from lls import als, showset
+        tmp = tempfile.mkdtemp()
+        try:
+            make_song(tmp, "tiny-song", "Tiny Song"); make_song(tmp, "second", "Second")
+            band = {"schema": 1, "performers": [{"id": "matt", "name": "Matt", "roles": ["keys"], "rigs": [
+                {"id": "k", "kind": "keys", "midi_port": None, "midi_channel": 1}]}]}
+            json.dump(band, open(os.path.join(tmp, "band.json"), "w"))
+            sp = os.path.join(tmp, "songs", "second", "song.json"); song = json.load(open(sp))
+            song["lineups"]["live"] = {"name": "Live", "performers": ["matt"], "assignments": {
+                "bass": {"treatment": "live-midi", "performer": "matt", "rig": "k"}}}
+            json.dump(song, open(sp, "w"))
+            os.makedirs(os.path.join(tmp, "setlists"))
+            p = os.path.join(tmp, "setlists", "one.json")
+            json.dump({"name": "One", "mode": "single", "songs": [{"song": "tiny-song"}, {"song": "second", "lineup": "live"}]}, open(p, "w"))
+            r = setlist.build_setlist(p, out_root=os.path.join(tmp, "out"), fallback=False)
+            self.assertEqual(sorted(x for x in os.listdir(r["dir"]) if x.endswith("Project")), ["One Project"])
+            man = json.load(open(os.path.join(r["dir"], "show.json")))
+            self.assertEqual(man["mode"], "single"); self.assertEqual(len(man["files"]), 1)
+            f = man["files"][0]
+            n1 = f["songs"][0]["n_sections"]
+            self.assertEqual([x["first_scene"] for x in f["songs"]], [0, n1 + 1])
+            self.assertEqual(f["scenes"][n1], "01 ■ STOP · end of Tiny Song")
+            self.assertTrue(f["scenes"][n1 + 1].startswith("02 Second ▸ "))
+            root = als.load_gz(os.path.join(r["dir"], f["als"]))
+            self.assertEqual(als.validate(root), [])
+            names = [t.find("Name/EffectiveName").get("Value") for t in root.find("LiveSet/Tracks") if t.tag != "ReturnTrack"]
+            self.assertEqual(names.count("Click"), 1)                      # merged: one click track for the whole show
+            self.assertIn("01 Pad", names); self.assertIn("02 Pad", names)
+            click = next(t for t in root.find("LiveSet/Tracks") if t.find("Name/EffectiveName").get("Value") == "Click")
+            slots = click.find("DeviceChain/MainSequencer/ClipSlotList")
+            self.assertEqual(len(slots), len(f["scenes"]))
+            has = [len(s.find("ClipSlot/Value")) > 0 for s in slots]
+            self.assertTrue(has[0] and has[n1 + 1]); self.assertFalse(has[n1])   # STOP rows stay empty
+            keys = next(t for t in root.find("LiveSet/Tracks") if t.find("Name/EffectiveName").get("Value").startswith("02 Matt"))
+            self.assertEqual(keys.find("DeviceChain/MainSequencer/Recorder/IsArmed").get("Value"), "true")
+            ks = keys.find("DeviceChain/MainSequencer/ClipSlotList")
+            other = [ks[i].find("ClipSlot/Value/MidiClip/Name") for i in range(n1 + 1)]
+            self.assertTrue(all(c is not None and c.get("Value") == "(other song)" for c in other))  # silent in song 1
+            for fr in root.iter("FileRef"):
+                rel = fr.find("RelativePath").get("Value") or ""
+                if fr.find("RelativePathType").get("Value") == "1" and rel.startswith("Samples/"):
+                    self.assertTrue(os.path.isfile(os.path.join(r["dir"], "One Project", rel)), rel)
+            self.assertEqual(showset.scene_names(os.path.join(r["dir"], f["als"])), f["scenes"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

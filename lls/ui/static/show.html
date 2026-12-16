@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#101114">
+<title>Show</title>
+<link rel="stylesheet" href="/static/show.css">
+</head>
+<body>
+<header class="bar">
+  <select id="setlist" aria-label="Setlist"></select>
+  <span id="conn" class="conn" title="Live connection"></span>
+  <button id="pedal" class="ghost" title="Pedal / MIDI setup">Pedal</button>
+  <button id="phones" class="ghost" hidden>Phones</button>
+</header>
+
+<section class="now">
+  <div class="song"><span id="song-pos"></span><b id="song-title">—</b><span id="song-meta"></span></div>
+  <div class="sec-row">
+    <div class="sec"><div class="lbl" id="sec-lbl">Section</div><div id="sec-name" class="big">—</div><div id="sec-who" class="who"></div></div>
+    <div class="left"><div id="bars-left" class="num">–</div><div class="lbl">bars left</div></div>
+  </div>
+  <div id="next-line" class="next"></div>
+  <div id="status" class="status"></div>
+</section>
+
+<section class="controls">
+  <button id="go" class="go" disabled><span id="go-label">Go</span><small id="go-sub"></small></button>
+  <div class="row">
+    <button id="back" class="mid" disabled>◀ Back</button>
+    <button id="stop" class="stop" disabled>■ Stop</button>
+  </div>
+</section>
+
+<section class="lists">
+  <h2>Sections</h2>
+  <ol id="sections" class="sections"></ol>
+  <h2>Setlist <a id="ro" class="ro" target="_blank" hidden>running order</a></h2>
+  <ol id="songs" class="songs"></ol>
+  <p class="keys">Keys: <b>Space / → / PgDn</b> Go · <b>← / PgUp</b> back a section · <b>Esc</b> stop. Bluetooth page-turner pedals send these keys.</p>
+</section>
+
+<div id="toast" class="toast" hidden></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="/static/show.js"></script>
+</body>
+</html>

@@ -1368,7 +1368,7 @@ async function reveal(path) {
 
 VIEWS.setlists = {
   shell: () => `
-    <div class="toolbar"><b>Setlists</b><span class="hint">setlists/*.json · Build show = one Live set per song in show order, running order, phone fallback</span>
+    <div class="toolbar"><b>Setlists</b><span class="hint">setlists/*.json · Build show = Live set(s) in show order, running order, phone fallback</span>
       <span class="spacer" style="flex:1"></span><button class="btn small" data-act="sl-new">+ New setlist</button></div>
     <div class="sl-wrap"><nav class="sl-list" id="sl-list" aria-label="Setlists"></nav><div class="sl-main" id="sl-main"></div></div>`,
   fill() {
@@ -1381,6 +1381,8 @@ VIEWS.setlists = {
       $('#sl-save').disabled = !slDirty(); return;  // keep typing focus; structure didn't change
     }
     const sl = S.sl, running = S.slJob?.state === 'running' && S.slJob.key === S.slSlug;
+    const mode = sl.mode || 'per-song', blocks = mode === 'blocks';
+    let blockNo = 1;
     const rows = sl.songs.map((e, i) => {
       const info = songInfo(e.song), lus = info?.lineups || [];
       const lid = e.lineup || 'default';
@@ -1392,7 +1394,10 @@ VIEWS.setlists = {
         <span class="sl-tempo">${info?.tempo ? info.tempo + ' bpm' : ''}</span>
         <button class="btn icon small" data-act="sl-up" data-i="${i}" data-tip="Move up" data-tip-key="⌥↑" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button>
         <button class="btn icon small" data-act="sl-down" data-i="${i}" data-tip="Move down" data-tip-key="⌥↓" aria-label="Move down" ${i < sl.songs.length - 1 ? '' : 'disabled'}>↓</button>
-        <button class="btn icon small danger" data-act="sl-del" data-i="${i}" data-tip="Remove from setlist" aria-label="Remove from setlist">×</button></div>`;
+        <button class="btn icon small danger" data-act="sl-del" data-i="${i}" data-tip="Remove from setlist" aria-label="Remove from setlist">×</button></div>`
+        + (blocks && i < sl.songs.length - 1
+          ? `<div class="sl-break ${e.break_after ? 'on' : ''}"><button class="btn small" data-act="sl-break" data-i="${i}" aria-pressed="${!!e.break_after}"
+               data-tip="${e.break_after ? 'Block break here: the next song starts a new Live file. Click to join them' : 'Click to start a new Live file after this song'}">${e.break_after ? `✂ end of block ${blockNo++} · new file` : '+ break here'}</button></div>` : '');
     }).join('');
     const avail = S.songs;
     const r = S.slResult && S.slJob?.key === S.slSlug ? S.slResult : null;
@@ -1400,9 +1405,12 @@ VIEWS.setlists = {
       <div class="sl-head">
         <label class="field">Setlist name<input class="inp" style="width:260px;font-weight:600" data-sl="name" value="${esc(sl.name)}"></label>
         <span class="hint mono">setlists/${esc(S.slSlug)}.json</span>
+        <label class="field">Live files<select class="inp" data-sl="mode" aria-label="Live files"
+            data-tip="How Build show makes Live sets&#10;One per song: a short gap while each song loads&#10;Whole show in one: no gaps, songs follow each other as rows of scenes; heavier for the laptop&#10;Blocks: one file per block; mark where the breaks go">
+          ${[['per-song', 'One per song'], ['single', 'Whole show in one'], ['blocks', 'Blocks']].map(([v, l]) => `<option value="${v}" ${mode === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <span class="spacer" style="flex:1"></span>
         <button class="btn" id="sl-save" data-act="sl-save" ${slDirty() ? '' : 'disabled'}>Save</button>
-        <button class="btn primary" data-act="sl-build" ${running || !sl.songs.length ? 'disabled' : ''} data-tip="Build every song's Live set in show order + running order + phone fallback">${running ? 'Building…' : 'Build show'}</button>
+        <button class="btn primary" data-act="sl-build" ${running || !sl.songs.length ? 'disabled' : ''} data-tip="Build the Live set(s) in show order + running order + phone fallback">${running ? 'Building…' : 'Build show'}</button>
         <button class="btn danger" data-act="sl-delete" data-tip="Delete setlist">Delete</button>
       </div>
       <div class="sl-rows" id="sl-rows">${rows || '<div class="panel-note">No songs yet: add one below.</div>'}</div>
@@ -1807,6 +1815,7 @@ function onAct(act, el, ev) {
     case 'sl-up': slMove(+el.dataset.i, -1); break;
     case 'sl-down': slMove(+el.dataset.i, 1); break;
     case 'sl-del': slEdit(() => S.sl.songs.splice(+el.dataset.i, 1)); break;
+    case 'sl-break': slEdit(() => { const e = S.sl.songs[+el.dataset.i]; if (e.break_after) delete e.break_after; else e.break_after = true; }); break;
     case 'reveal': reveal(el.dataset.path); break;
     case 'help-tab': showHelp(el.dataset.tab); break;
     default: break;
@@ -2020,6 +2029,8 @@ function wire() {
       if (!s) return;
       if (k === 'name' && !v) { t.value = s.name; return; }
       mutate(() => { if (k === 'cue' && !v) delete s.cue; else s[k] = v; });
+    } else if (t.dataset.sl === 'mode') {
+      slEdit(() => { if (t.value === 'per-song') delete S.sl.mode; else S.sl.mode = t.value; });
     } else if (t.dataset.sl && t.tagName === 'SELECT') {
       const e = S.sl.songs[+t.dataset.i];
       slEdit(() => {

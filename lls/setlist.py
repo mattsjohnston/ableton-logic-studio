@@ -1,12 +1,17 @@
-"""Setlist -> out/setlists/<name>/ : one Live project per song (in show order), running-order.md/.html, phone fallback.
+"""Setlist -> out/setlists/<name>/ : Live set(s) in show order, running-order.md/.html, phone fallback, show.json.
 
-Setlist file schema: see docs/model.md ("setlists").
+Setlist file schema: see docs/model.md ("setlists"). "mode" picks how songs become Live files:
+  per-song (default)  one Live project per song: NN <Song> Project/
+  single              the whole show in one set: <Show> Project/ (lls.showset.merge)
+  blocks              one set per block; a song with "break_after": true ends its block: Block N Project/
+show.json maps every file to its songs and scene rows, for the Show page (lls.show).
 """
 import html, inspect, json, os, re, shutil
 
 from . import fallback as fb
 
 LIVE = ("live-vocal", "live-midi", "live-looped", "live-drums", "live-guitar")
+MODES = ("per-song", "single", "blocks")
 
 
 def safe(s):
@@ -18,7 +23,20 @@ def load(setlist_path):
     if not sl.get("songs"): raise ValueError("setlist has no songs")
     for e in sl["songs"]:
         if "song" not in e: raise ValueError(f"setlist entry without 'song': {e}")
+    if sl.get("mode", "per-song") not in MODES: raise ValueError(f"setlist mode must be one of {MODES}")
     return sl
+
+
+def groups(sl):
+    """[[entry index, ...], ...]: which songs share a Live file, per the setlist's mode."""
+    n, mode = len(sl["songs"]), sl.get("mode") or "per-song"
+    if mode == "single": return [list(range(n))]
+    if mode == "per-song": return [[i] for i in range(n)]
+    out, cur = [], []
+    for i, e in enumerate(sl["songs"]):
+        cur.append(i)
+        if e.get("break_after") and i < n - 1: out.append(cur); cur = []
+    return out + ([cur] if cur else [])
 
 
 def _build(song_dir, lineup, out_root, band_path):
@@ -121,7 +139,8 @@ def build_setlist(setlist_path, out_root="out/setlists", root=None, fallback=Tru
     base = os.path.abspath(os.path.join(out_root, safe(name)))
     if os.path.exists(base): shutil.rmtree(base)
     os.makedirs(base)
-    infos, projects, fb_reports = [], [], []
+    from . import showset
+    infos, projects, fb_reports, built = [], [], [], []
     for i, e in enumerate(sl["songs"], 1):
         song_dir = os.path.join(root, "songs", e["song"])
         song = json.load(open(os.path.join(song_dir, "song.json")))
@@ -129,21 +148,41 @@ def build_setlist(setlist_path, out_root="out/setlists", root=None, fallback=Tru
         label = f"{i:02d} {safe(song['title'])}"
         stage = os.path.join(base, ".staging", f"{i:02d}")
         als_path, _report = _build(song_dir, lineup, stage, band_path)
-        proj = os.path.dirname(als_path)
-        dest = os.path.join(base, f"{label} Project")
-        shutil.move(proj, dest)
-        acc = os.path.join(os.path.dirname(proj), "accounted-for.md")
+        acc = os.path.join(os.path.dirname(os.path.dirname(als_path)), "accounted-for.md")
         if os.path.isfile(acc): shutil.move(acc, os.path.join(base, f"{label} accounted-for.md"))
-        projects.append(dest)
+        built.append({"als": als_path, "label": label, "title": song["title"], "song": song,
+                      "slug": e["song"], "lineup": lineup})
         plan = fb.resolve_lineup(song, band, lineup)
         d = song_info(song, plan, people); d["entry"] = e; infos.append(d)
         if fallback:
             fb_reports.append(fb.fallback(song_dir, lineup, os.path.join(base, "fallback"), label,
                                           band=band, click=click, m4a=m4a, plan=plan))
+    files = []
+    gs = groups(sl)
+    for b, g in enumerate(gs, 1):
+        if len(g) == 1:   # a song on its own: its own project, as before
+            x = built[g[0]]
+            dest = os.path.join(base, f"{x['label']} Project")
+            shutil.move(os.path.dirname(x["als"]), dest)
+            als_path = os.path.join(dest, os.path.basename(x["als"]))
+            scenes = showset.scene_names(als_path)
+            songs = [{"first_scene": 0, "n_sections": len(x["song"]["sections"])}]
+        else:
+            stem = safe(name) if len(gs) == 1 else f"{safe(name)} Block {b}"
+            dest = os.path.join(base, f"{stem} Project" if len(gs) == 1 else f"Block {b} Project")
+            als_path = os.path.join(dest, f"{stem}.als")
+            r = showset.merge([built[i] for i in g], als_path)
+            scenes, songs = r["scenes"], r["songs"]
+        projects.append(dest)
+        files.append({"als": os.path.relpath(als_path, base), "scenes": scenes,
+                      "songs": [{"i": i, "slug": built[i]["slug"], "title": built[i]["title"], "lineup": built[i]["lineup"], **m}
+                                for i, m in zip(g, songs)]})
+    with open(os.path.join(base, "show.json"), "w") as f:
+        json.dump({"name": name, "mode": sl.get("mode") or "per-song", "files": files}, f, indent=1, ensure_ascii=False)
     shutil.rmtree(os.path.join(base, ".staging"), ignore_errors=True)
     ro = os.path.join(base, "running-order.md")
     open(ro, "w").write(running_order_md({**sl, "name": name}, infos))
     open(os.path.join(base, "running-order.html"), "w").write(running_order_html({**sl, "name": name}, infos))
     if fb_reports:
         open(os.path.join(base, "fallback", "fallback-report.md"), "w").write(fb.report_md(fb_reports))
-    return {"dir": base, "projects": projects, "fallback": fb_reports, "running_order": ro}
+    return {"dir": base, "projects": projects, "fallback": fb_reports, "running_order": ro, "files": files}

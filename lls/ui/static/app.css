@@ -447,3 +447,7 @@ a.btn { text-decoration: none; }
 .doctor-banner .grow { flex: 1; min-width: 0; }
 .doctor-banner ul { margin: 4px 0; padding-left: 18px; }
 .doctor-banner li { margin: 2px 0; overflow-wrap: anywhere; }
+
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.sl-break { display: flex; justify-content: center; margin: -2px 0; }
+.sl-break.on .btn { border-color: var(--accent); color: var(--accent); }
