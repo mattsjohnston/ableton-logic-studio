@@ -14,7 +14,7 @@ import copy, json, os, shutil, subprocess, tempfile
 from collections import Counter
 import numpy as np
 
-from . import als, chains, lineup as LU, sends as SD
+from . import als, chains, lineup as LU, logic_ctl, sends as SD
 from .ingest import write_wav, _read_wav
 
 CLICK_OUT = 3  # interface outputs 3/4 = in-ears (until the output plan is known)
@@ -202,12 +202,16 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
                 for i in idx if active(audio, fsr, tempo, secs[i]["start"], secs[i]["end"])}
 
     def midi_clips(part, idx, color):
-        notes = json.load(open(os.path.join(song_dir, part["midi"])))["notes"]
+        midi = json.load(open(os.path.join(song_dir, part["midi"])))
+        notes, lanes = midi["notes"], midi.get("lanes") or {}  # lanes: sustain pedal / pitch wheel (lls.logic_ctl)
         clips = {}
         for i in idx:
             s = secs[i]
             ns = [(p, st - s["start"], d, v) for p, st, d, v in notes if s["start"] <= st < s["end"]]
-            if ns: clips[i] = als.midi_clip(P.midi_clip, ns, f"{part['name']} · {s['name']}", color, s["end"] - s["start"])
+            # every clip of a part that uses a lane restates it, so a pedal held at a section end can't stick
+            ls_ = {k: logic_ctl.slice_lane(line, s["start"], s["end"], logic_ctl.REST[k]) for k, line in lanes.items()
+                   if k in logic_ctl.REST}
+            if ns: clips[i] = als.midi_clip(P.midi_clip, ns, f"{part['name']} · {s['name']}", color, s["end"] - s["start"], ls_)
         return clips
 
     def live_rig(per, idx):

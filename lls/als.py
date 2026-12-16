@@ -126,8 +126,8 @@ def audio_clip(proto, wav, project_dir, name, color, start, end, tempo, loop=Tru
     return c
 
 
-def midi_clip(proto, notes, name, color, length):
-    """notes: [(pitch, start, duration, velocity)] relative to clip start."""
+def midi_clip(proto, notes, name, color, length, lanes=None):
+    """notes: [(pitch, start, duration, velocity)] relative to clip start; lanes: {"cc64"|"pitch": [(beat, value)]}."""
     c = copy.deepcopy(proto)
     _clip_common(c, name, color, 0, length)
     n = c.find("Notes"); kt = n.find("KeyTracks"); clear(kt)
@@ -143,7 +143,51 @@ def midi_clip(proto, notes, name, color, length):
         ET.SubElement(trk, "MidiKey", Value=str(pitch))
     nni = n.find("NoteIdGenerator/NextId")
     if nni is not None: nni.set("Value", str(len(notes) + 1))
+    for target, pts in (lanes or {}).items():
+        add_controller_envelope(c, target, pts)
     return c
+
+
+# MIDI clip envelopes for controllers, as Live saves them (Core Library MIDI Clips/*.alc): the envelope points at the
+# track's DeviceChain/MainSequencer/MidiControllers/ControllerTargets.N, where N = 0 pitch bend (-8192..8191),
+# 1 channel pressure, CC n -> n + 2 (sustain CC64 = 66, seen with values 0/127 in "UK Garage Slow C Min 130 bpm.alc").
+# Steps are pairs of points at the same time (old value, then new), after a first point at Live's "-infinity" time.
+CONTROLLER_TARGET = {"pitch": 0, "cc64": 66}
+_NEG_INF = "-63072000"
+_PENDING = "lls-controller"  # attribute on PointeeId until bind_controller_envelopes() knows the track's Ids
+
+
+def add_controller_envelope(clip, target, pts):
+    """Step envelope on controller `target` ("pitch", "cc64"); pts [(clip beat, value)], first point at beat 0."""
+    if not pts: return
+    env = ET.SubElement(clip.find("Envelopes/Envelopes"), "ClipEnvelope", Id=str(len(clip.find("Envelopes/Envelopes"))))
+    ET.SubElement(ET.SubElement(env, "EnvelopeTarget"), "PointeeId", {"Value": "0", _PENDING: str(CONTROLLER_TARGET[target])})
+    auto = ET.SubElement(env, "Automation"); evs = ET.SubElement(auto, "Events")
+    k = 0
+    def ev(t, v):
+        nonlocal k
+        ET.SubElement(evs, "FloatEvent", Id=str(k), Time=t, Value=repr(float(v))); k += 1
+    ev(_NEG_INF, pts[0][1])
+    prev = pts[0][1]
+    for t, v in pts[1:]:
+        ev(repr(float(t)), prev); ev(repr(float(t)), v); prev = v
+    tv = ET.SubElement(auto, "AutomationTransformViewState")
+    ET.SubElement(tv, "IsTransformPending", Value="false"); ET.SubElement(tv, "TimeAndValueTransforms")
+    ET.SubElement(ET.SubElement(env, "LoopSlot"), "Value")
+    stp = ET.SubElement(env, "ScrollerTimePreserver")
+    ET.SubElement(stp, "LeftTime", Value="0"); ET.SubElement(stp, "RightTime", Value="0")
+
+
+def bind_controller_envelopes(track):
+    """Point pending controller envelopes in the track's clips at its own ControllerTargets Ids (or drop them)."""
+    mc = track.find("DeviceChain/MainSequencer/MidiControllers")
+    for envs in track.iter("Envelopes"):
+        for env in list(envs):
+            p = env.find("EnvelopeTarget/PointeeId") if env.tag == "ClipEnvelope" else None
+            if p is None or _PENDING not in p.attrib: continue
+            tgt = mc.find(f"ControllerTargets.{p.attrib.pop(_PENDING)}") if mc is not None else None
+            if tgt is None: envs.remove(env)
+            else: p.set("Value", tgt.get("Id"))
 
 
 def set_au_state(track, aupreset_bytes, name):
@@ -174,6 +218,7 @@ def fill_slots(track, n_scenes, clips):
     main = track.find("DeviceChain/MainSequencer/ClipSlotList")
     for i, clip in clips.items():
         main[i].find("ClipSlot/Value").append(clip)
+    bind_controller_envelopes(track)
 
 
 def validate(root):

@@ -9,7 +9,7 @@ import numpy as np
 from logic2ableton.logic_parser import parse_logic_project
 from logic2ableton.ableton_generator import generate_als
 
-from . import logic_plugins, sections
+from . import logic_ctl, logic_plugins, sections
 
 VOCAL_HINTS = re.compile(r"vocal|vox|golden era plate|phone filter|male vocal|female vocal", re.I)
 BACKING_HINTS = re.compile(r"backing|bv|choir|harmon|double", re.I)
@@ -128,6 +128,10 @@ def ingest(logicx, song_dir):
     proj = parse_logic_project(Path(logicx))
     tempo, bpb = proj.tempo, proj.time_sig_numerator * 4 / proj.time_sig_denominator
     plugins = logic_plugins.track_plugins(logicx)
+    try:
+        ctl = logic_ctl.track_lanes(logicx)  # sustain pedal + pitch wheel, which logic2ableton doesn't read
+    except Exception as e:  # never block an import on this; notes still come across
+        print(f" (could not read pedal/pitch-wheel data: {e})"); ctl = {}
     with tempfile.TemporaryDirectory() as tmp:
         audio = _arrangement_audio(proj, tmp)
 
@@ -167,7 +171,9 @@ def ingest(logicx, song_dir):
         used.add(pid)
         notes = [[n.pitch, round(n.start_beats, 6), round(n.duration_beats, 6), n.velocity] for n in t.notes]
         os.makedirs(os.path.join(song_dir, "midi"), exist_ok=True)
-        json.dump({"notes": notes}, open(os.path.join(song_dir, "midi", f"{pid}.json"), "w"))
+        midi = {"notes": notes}
+        if ctl.get(t.name): midi["lanes"] = ctl[t.name]
+        json.dump(midi, open(os.path.join(song_dir, "midi", f"{pid}.json"), "w"))
         parts.append({"id": pid, "name": t.name, "kind": "midi", "instrument": instrument_for(t.name),
                       "stem": None, "midi": f"midi/{pid}.json", "notes": len(notes),
                       "regions": len([r for r in t.regions if not r.is_muted]),
