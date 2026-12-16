@@ -1,0 +1,949 @@
+{
+  "schema": 1,
+  "title": "For Love It Hurts (Alternative Version)",
+  "tempo": 100,
+  "time_signature": [
+    4,
+    4
+  ],
+  "sample_rate": 44100,
+  "length_beats": 360,
+  "source": {
+    "logicx": "/Users/mctheeds/Dev/ableton-logic-studio/samples/2-for-love-it-hurts-alternative-version.logicx",
+    "parser": "logic2ableton 2.5.1",
+    "original": "/Users/mctheeds/Music/Logic/2. For Love It Hurts (Alternative Version).logicx",
+    "export_dir": "/Users/mctheeds/Music/Logic/For Love It Hurst Audio Exports"
+  },
+  "sections": [
+    {
+      "id": "s1",
+      "name": "Verse 1",
+      "start": 0,
+      "end": 36,
+      "vamp": false
+    },
+    {
+      "id": "s2",
+      "name": "Instrumental 1",
+      "start": 36,
+      "end": 68,
+      "vamp": false
+    },
+    {
+      "id": "s3",
+      "name": "Verse 2",
+      "start": 68,
+      "end": 84,
+      "vamp": false
+    },
+    {
+      "id": "s4",
+      "name": "Verse 2 (cont.)",
+      "start": 84,
+      "end": 100,
+      "vamp": false
+    },
+    {
+      "id": "s5",
+      "name": "Verse 2 (cont.)",
+      "start": 100,
+      "end": 132,
+      "vamp": false
+    },
+    {
+      "id": "s6",
+      "name": "Instrumental 2",
+      "start": 132,
+      "end": 168,
+      "vamp": false
+    },
+    {
+      "id": "s7",
+      "name": "Verse 3",
+      "start": 168,
+      "end": 200,
+      "vamp": false
+    },
+    {
+      "id": "s8",
+      "name": "Verse 3 (cont.)",
+      "start": 200,
+      "end": 224,
+      "vamp": false
+    },
+    {
+      "id": "s9",
+      "name": "Verse 3 (cont.)",
+      "start": 224,
+      "end": 244,
+      "vamp": false
+    },
+    {
+      "id": "s10",
+      "name": "Instrumental 3",
+      "start": 244,
+      "end": 264,
+      "vamp": false
+    },
+    {
+      "id": "s11",
+      "name": "Verse 4",
+      "start": 264,
+      "end": 296,
+      "vamp": false
+    },
+    {
+      "id": "s12",
+      "name": "Verse 4 (cont.)",
+      "start": 296,
+      "end": 312,
+      "vamp": false
+    },
+    {
+      "id": "s13",
+      "name": "Verse 4 (cont.)",
+      "start": 312,
+      "end": 328,
+      "vamp": false
+    },
+    {
+      "id": "s14",
+      "name": "Break 1",
+      "start": 328,
+      "end": 348,
+      "vamp": false
+    },
+    {
+      "id": "s15",
+      "name": "Outro",
+      "start": 348,
+      "end": 360,
+      "vamp": false
+    }
+  ],
+  "parts": [
+    {
+      "id": "golden-era-plate-2",
+      "name": "Golden Era Plate (2)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/golden-era-plate-2.wav",
+      "raw_stem": "stems/raw/golden-era-plate-2.wav",
+      "regions": 4,
+      "inserts": [],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "golden-era-plate",
+      "name": "Golden Era Plate",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/golden-era-plate.wav",
+      "raw_stem": "stems/raw/golden-era-plate.wav",
+      "regions": 4,
+      "inserts": [
+        "Channel EQ",
+        "Compressor",
+        "Noise Gate",
+        "PitchCor",
+        "Tape Delay",
+        "Space D"
+      ],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "golden-era-plate-3",
+      "name": "Golden Era Plate (3)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/golden-era-plate-3.wav",
+      "raw_stem": "stems/raw/golden-era-plate-3.wav",
+      "regions": 5,
+      "inserts": [],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "constant",
+      "name": "Constant",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/constant.wav",
+      "raw_stem": "stems/raw/constant.wav",
+      "regions": 25,
+      "inserts": [
+        "Channel EQ",
+        "Rotor"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "soft-glow",
+      "name": "Soft Glow",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/soft-glow.wav",
+      "raw_stem": "stems/raw/soft-glow.wav",
+      "regions": 7,
+      "inserts": [
+        "Space D",
+        "Channel EQ",
+        "Compressor",
+        "Limiter",
+        "Enveloper"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "golden-era-plate-4",
+      "name": "Golden Era Plate (4)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/golden-era-plate-4.wav",
+      "raw_stem": "stems/raw/golden-era-plate-4.wav",
+      "regions": 1,
+      "inserts": [],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "reverb-for-days",
+      "name": "Reverb For Days",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/reverb-for-days.wav",
+      "raw_stem": "stems/raw/reverb-for-days.wav",
+      "regions": 5,
+      "inserts": [
+        "Channel EQ",
+        "Space D",
+        "Compressor"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "doppelganger",
+      "name": "Doppelganger",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/doppelganger.wav",
+      "raw_stem": "stems/raw/doppelganger.wav",
+      "regions": 11,
+      "inserts": [
+        "Space D",
+        "Channel EQ",
+        "Compressor",
+        "Limiter",
+        "Echo"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "doppelganger-2",
+      "name": "Doppelganger (2)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/doppelganger-2.wav",
+      "raw_stem": "stems/raw/doppelganger-2.wav",
+      "regions": 11,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "brit-and-clean",
+      "name": "Brit and Clean",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/brit-and-clean.wav",
+      "raw_stem": "stems/raw/brit-and-clean.wav",
+      "regions": 8,
+      "inserts": [
+        "Noise Gate",
+        "Pedalboard",
+        "Amp",
+        "Channel EQ",
+        "Compressor",
+        "Echo"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "brit-and-clean-2",
+      "name": "Brit and Clean (2)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/brit-and-clean-2.wav",
+      "raw_stem": "stems/raw/brit-and-clean-2.wav",
+      "regions": 3,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "brit-and-clean-3",
+      "name": "Brit and Clean (3)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/brit-and-clean-3.wav",
+      "raw_stem": "stems/raw/brit-and-clean-3.wav",
+      "regions": 19,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "brit-and-clean-4",
+      "name": "Brit and Clean (4)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/brit-and-clean-4.wav",
+      "raw_stem": "stems/raw/brit-and-clean-4.wav",
+      "regions": 10,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "scientific-method",
+      "name": "Scientific Method",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Drum Kit",
+        "preset": "Scientific Method Kit.pst"
+      },
+      "stem": "stems/export/scientific-method.wav",
+      "midi": "midi/scientific-method.json",
+      "notes": 174,
+      "regions": 1,
+      "inserts": [
+        "Channel EQ",
+        "Console EQ",
+        "ChromaGlow",
+        "Space D"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "scientific-method-2",
+      "name": "Scientific Method (2)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/scientific-method-2.wav",
+      "midi": "midi/scientific-method-2.json",
+      "notes": 164,
+      "regions": 3,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "warm-embers",
+      "name": "Warm Embers",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/warm-embers.wav",
+      "midi": "midi/warm-embers.json",
+      "notes": 462,
+      "regions": 9,
+      "inserts": [
+        "Channel EQ",
+        "Enveloper",
+        "Phat FX",
+        "ChromaVerb",
+        "Ensemble"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "warm-embers-2",
+      "name": "Warm Embers (2)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/warm-embers-2.wav",
+      "midi": "midi/warm-embers-2.json",
+      "notes": 201,
+      "regions": 4,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled",
+      "name": "Untitled",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "Dimensional Beings",
+        "state": "instruments/untitled.aupreset"
+      },
+      "stem": "stems/export/untitled.wav",
+      "midi": "midi/untitled.json",
+      "notes": 344,
+      "regions": 4,
+      "inserts": [
+        "Channel EQ",
+        "ChromaVerb"
+      ],
+      "default_treatment": "midi-clip",
+      "role_hint": "keys"
+    },
+    {
+      "id": "untitled-2",
+      "name": "Untitled (2)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/untitled-2.wav",
+      "midi": "midi/untitled-2.json",
+      "notes": 73,
+      "regions": 7,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled-3",
+      "name": "Untitled (3)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/untitled-3.wav",
+      "midi": "midi/untitled-3.json",
+      "notes": 19,
+      "regions": 3,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled-4",
+      "name": "Untitled (4)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/untitled-4.wav",
+      "midi": "midi/untitled-4.json",
+      "notes": 38,
+      "regions": 5,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled-5",
+      "name": "Untitled (5)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/untitled-5.wav",
+      "midi": "midi/untitled-5.json",
+      "notes": 180,
+      "regions": 7,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled-6",
+      "name": "Untitled (6)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/untitled-6.wav",
+      "midi": "midi/untitled-6.json",
+      "notes": 43,
+      "regions": 5,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled-7",
+      "name": "Untitled (7)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/untitled-7.wav",
+      "midi": "midi/untitled-7.json",
+      "notes": 30,
+      "regions": 2,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "inst-30",
+      "name": "Inst 30",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Alchemy",
+        "preset": "Down The Road.acp"
+      },
+      "stem": "stems/export/inst-30.wav",
+      "midi": "midi/inst-30.json",
+      "notes": 31,
+      "regions": 4,
+      "inserts": [
+        "Channel EQ"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled-8",
+      "name": "Untitled (8)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/untitled-8.wav",
+      "midi": "midi/untitled-8.json",
+      "notes": 32,
+      "regions": 5,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "voice-becomes-flute",
+      "name": "Voice Becomes Flute",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Alchemy",
+        "preset": "Brassy and Funky.acp"
+      },
+      "stem": "stems/export/voice-becomes-flute.wav",
+      "midi": "midi/voice-becomes-flute.json",
+      "notes": 30,
+      "regions": 4,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": "lead"
+    },
+    {
+      "id": "fm-picked",
+      "name": "FM Picked",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "ES2",
+        "preset": "FM Picked.pst"
+      },
+      "stem": "stems/export/fm-picked.wav",
+      "midi": "midi/fm-picked.json",
+      "notes": 37,
+      "regions": 5,
+      "inserts": [
+        "Channel EQ",
+        "Compressor",
+        "Echo",
+        "Delay D",
+        "Space D"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "the-last-theater",
+      "name": "The Last Theater",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Alchemy",
+        "preset": "The Last Theater.acp"
+      },
+      "stem": "stems/export/the-last-theater.wav",
+      "midi": "midi/the-last-theater.json",
+      "notes": 31,
+      "regions": 5,
+      "inserts": [
+        "Exciter",
+        "Pedalboard"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled-9",
+      "name": "Untitled (9)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/untitled-9.wav",
+      "midi": "midi/untitled-9.json",
+      "notes": 29,
+      "regions": 5,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled-10",
+      "name": "Untitled (10)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": null,
+      "midi": "midi/untitled-10.json",
+      "notes": 35,
+      "regions": 4,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "untitled-11",
+      "name": "Untitled (11)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": "stems/export/untitled-11.wav",
+      "midi": "midi/untitled-11.json",
+      "notes": 35,
+      "regions": 4,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "sweeping-breath-riser-1",
+      "name": "Sweeping Breath Riser_1",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/sweeping-breath-riser-1.wav",
+      "raw_stem": null,
+      "default_treatment": "backing-audio",
+      "origin": "export-only (aux/FX return or unmatched track)"
+    },
+    {
+      "id": "untitled-11-x",
+      "name": "Untitled_11",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/untitled-11-x.wav",
+      "raw_stem": null,
+      "default_treatment": "backing-audio",
+      "origin": "export-only (aux/FX return or unmatched track)"
+    },
+    {
+      "id": "white-noise-sweeper-03-1",
+      "name": "White Noise Sweeper 03_1",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": "stems/export/white-noise-sweeper-03-1.wav",
+      "raw_stem": null,
+      "default_treatment": "backing-audio",
+      "origin": "export-only (aux/FX return or unmatched track)"
+    }
+  ],
+  "ignored_tracks": [
+    {
+      "name": "Sweeping Breath Riser",
+      "status": "MISSING",
+      "reason": "plays an Apple Loop stored outside the project; include it in the Logic stem export"
+    },
+    {
+      "name": "White Noise Sweeper 03",
+      "status": "MISSING",
+      "reason": "plays an Apple Loop stored outside the project; include it in the Logic stem export"
+    },
+    {
+      "name": "Prelisten",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Small Room/0.4s Snare Chamber",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Chorus, Space D, Channel EQ); print it as an FX stem"
+    },
+    {
+      "name": "Large Hall/3.9s Prince Hall One",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Chorus, Space D, Channel EQ); print it as an FX stem"
+    },
+    {
+      "name": "Reverb - Spring",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Space D); print it as an FX stem"
+    },
+    {
+      "name": "Delay - Slap",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Tape Delay, Space D); print it as an FX stem"
+    },
+    {
+      "name": "Large Room/Large Room",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (ChromaVerb); print it as an FX stem"
+    },
+    {
+      "name": "Large Plate/4.4s Big Plate",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Chorus, Space D, Channel EQ); print it as an FX stem"
+    },
+    {
+      "name": "Ambience/0.2s Long Ambience",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Chorus, Space D, Channel EQ); print it as an FX stem"
+    },
+    {
+      "name": "Small Plate/1.1s Vocal Plate",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Chorus, Space D, Channel EQ); print it as an FX stem"
+    },
+    {
+      "name": "Kick 1 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Kick 2 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Clap 1 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Clap 2 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Knock 2 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Snap 2 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Snap 1 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Hi-Hat 1 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Hi-Hat 2 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Hi-Hat 3 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Tom Low - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Tom Mid - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Tom High - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Knock 1 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Knock 3 - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Swoosh - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Keys - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Cup - Warm Embers",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Click",
+      "status": "internal",
+      "reason": "Logic internal (master/preview/metronome); the tool generates its own click"
+    },
+    {
+      "name": "Master",
+      "status": "internal",
+      "reason": "Logic internal (master/preview/metronome); the tool generates its own click"
+    }
+  ],
+  "quicksampler_files": [
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Hi-Hat 2 - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Kick 2 - Warm Embers.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Silverlake/Shaker_Silverlake.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Impact_DeepTech.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Block_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Swoosh - Warm Embers.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Shaker_2_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Clap 1 - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Breeze Kit/Kick - Warm Breeze.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Alphabet City Kit/Ride Cymbal - Alphabet City.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Knock 1 - Warm Embers.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Boop_DeepTech.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Bleep_DeepTech.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Tom_DeepTech.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Clap_2_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Snap 2 - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Cup - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Kick 1 - Warm Embers.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Snare_2_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Keys - Warm Embers.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Snare_3_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Hi-Hat 3 - Warm Embers.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Kick_2_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Tom Mid - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Knock 2 - Warm Embers.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Tambourine_DeepTech.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Hi-Hat_Open_DeepTech.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Hi-Hat_1_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Minimalist Kit/Crash_Minimalist.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Ride_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Retro Box Kit/Hi-Hat_RetroBox.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Hi-Hat_2_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Snap 1 - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Hi-Hat 1 - Warm Embers.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Clap_1_DeepTech.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech GB/Noise_DeepTech_GB.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Tom High - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Sapphire Kit/Rim_Sapphire.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Chrome Kit/Perc_1_Chrome.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Glitch_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Knock 3 - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Orion Kit/Clap_Orion.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Click_DeepTech.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Clap 2 - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Blowing Speakers Kit/Crash_BlowingSpeakers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Agogo Funk Kit/Snare 1 - Agogo Funk.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Warm Embers Kit/Tom Low - Warm Embers.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Cream Soda Kit/Tom Low - Cream Soda.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Deep Tech/Shaker_1_DeepTech.aif",
+    "/Library/Application Support/Logic/Ultrabeat Samples/Drum Machine Designer/Pile Driver/Kick_1_PileDriver.aif"
+  ],
+  "warnings": [
+    "2 audio file(s) listed by Logic were not found inside Media/Audio Files and cannot be copied yet: /Library/Audio/Apple Loops/Apple/14 Future Bass/Sweeping Breath Riser.caf, /Library/Audio/Apple Loops/Apple/19 Transition Effects/White Noise Sweeper 03.caf",
+    "This project references 271 software-instrument file(s). MIDI notes were transferred as native MIDI tracks (and exported to MIDI/), but the software instruments and their settings are not transferred — reload them manually in Ableton.",
+    "Excluded 76 unused or unreferenced audio file(s) from the selected Logic alternative.",
+    "9 take folder(s) play their comp or active take here, read from the Logic project on 2 track(s): Golden Era Plate, Soft Glow. Compare these with Logic, or flatten the take folders in Logic before converting.",
+    "1 region(s) inside 1 folder(s) that nothing on the arrangement points to were left out.",
+    "19 Logic track(s) share a name with another track and were numbered to keep them separate: Scientific Method (2), Golden Era Plate (2), Golden Era Plate (3), Warm Embers (2), Untitled (2), ...",
+    "17 looped audio region(s) were written as repeated clips: Brit and Clean (4): Brit and Clean: Take 2 .2 x6, Brit and Clean (3): Brit and Clean: Take 1 .13 x4, Brit and Clean: Brit and Clean: Take 1 .2 x3, Constant: Untitled_bip.3 x4, Brit and Clean (3): Brit and Clean: Take 1 .10 x3, ...",
+    "2 audio file(s) referenced by the arrangement are not in the audio folder and were skipped: Sweeping Breath Riser.caf, White Noise Sweeper 03.caf",
+    "11 audio file(s) are used in the Logic project, but the converter found no region for them, so they are MISSING from the result: Golden Era Plate#02.wav, Golden Era Plate#03.wav, Golden Era Plate#04.wav, Golden Era Plate#05.wav, Golden Era Plate#30.wav, .... The files are fine; part of this project could not be read. Please report it."
+  ],
+  "performers": [],
+  "lineups": {
+    "default": {
+      "description": "Everything plays back; vocals live",
+      "assignments": {
+        "untitled": {
+          "treatment": "live-midi",
+          "performer": "matt",
+          "rig": "matt-keys"
+        },
+        "untitled-2": {
+          "treatment": "live-midi",
+          "performer": "keys-2",
+          "rig": "keys-2-keys"
+        },
+        "fm-picked": {
+          "treatment": "live-guitar",
+          "performer": "bassist",
+          "rig": "bassist-di"
+        }
+      },
+      "performers": [
+        "matt",
+        "keys-2",
+        "drummer",
+        "bassist"
+      ],
+      "name": "Default"
+    }
+  }
+}
