@@ -1,0 +1,986 @@
+{
+  "schema": 1,
+  "title": "WaitNotYet",
+  "tempo": 98,
+  "time_signature": [
+    4,
+    4
+  ],
+  "sample_rate": 44100,
+  "length_beats": 412,
+  "source": {
+    "logicx": "/Users/mctheeds/Dev/ableton-logic-studio/samples/waitnotyet.logicx",
+    "parser": "logic2ableton 2.5.1",
+    "original": "/Users/mctheeds/Music/Logic/Finished Logic Projects/WaitNotYet.logicx",
+    "export_dir": "/Users/mctheeds/Music/Live Performance Files"
+  },
+  "sections": [
+    {
+      "id": "s1",
+      "name": "Verse 1",
+      "start": 0,
+      "end": 32,
+      "vamp": false
+    },
+    {
+      "id": "s2",
+      "name": "Verse 1 (cont.)",
+      "start": 32,
+      "end": 68,
+      "vamp": false
+    },
+    {
+      "id": "s3",
+      "name": "Verse 1 (cont.)",
+      "start": 68,
+      "end": 84,
+      "vamp": false
+    },
+    {
+      "id": "s4",
+      "name": "Verse 1 (cont.)",
+      "start": 84,
+      "end": 100,
+      "vamp": false
+    },
+    {
+      "id": "s5",
+      "name": "Verse 1 (cont.)",
+      "start": 100,
+      "end": 116,
+      "vamp": false
+    },
+    {
+      "id": "s6",
+      "name": "Chorus 1",
+      "start": 116,
+      "end": 148,
+      "vamp": false
+    },
+    {
+      "id": "s7",
+      "name": "Verse 2",
+      "start": 148,
+      "end": 172,
+      "vamp": false
+    },
+    {
+      "id": "s8",
+      "name": "Verse 2 (cont.)",
+      "start": 172,
+      "end": 188,
+      "vamp": false
+    },
+    {
+      "id": "s9",
+      "name": "Verse 2 (cont.)",
+      "start": 188,
+      "end": 204,
+      "vamp": false
+    },
+    {
+      "id": "s10",
+      "name": "Chorus 2",
+      "start": 204,
+      "end": 236,
+      "vamp": false
+    },
+    {
+      "id": "s11",
+      "name": "Chorus 2 (cont.)",
+      "start": 236,
+      "end": 252,
+      "vamp": false
+    },
+    {
+      "id": "s12",
+      "name": "Chorus 2 (cont.)",
+      "start": 252,
+      "end": 268,
+      "vamp": false
+    },
+    {
+      "id": "s13",
+      "name": "Verse 3",
+      "start": 268,
+      "end": 296,
+      "vamp": false
+    },
+    {
+      "id": "s14",
+      "name": "Verse 3 (cont.)",
+      "start": 296,
+      "end": 312,
+      "vamp": false
+    },
+    {
+      "id": "s15",
+      "name": "Verse 3 (cont.)",
+      "start": 312,
+      "end": 328,
+      "vamp": false
+    },
+    {
+      "id": "s16",
+      "name": "Chorus 3",
+      "start": 328,
+      "end": 348,
+      "vamp": false
+    },
+    {
+      "id": "s17",
+      "name": "Chorus 3 (cont.)",
+      "start": 348,
+      "end": 364,
+      "vamp": false
+    },
+    {
+      "id": "s18",
+      "name": "Chorus 3 (cont.)",
+      "start": 364,
+      "end": 380,
+      "vamp": false
+    },
+    {
+      "id": "s19",
+      "name": "Chorus 3 (cont.)",
+      "start": 380,
+      "end": 404,
+      "vamp": false
+    },
+    {
+      "id": "s20",
+      "name": "Verse 4",
+      "start": 404,
+      "end": 412,
+      "vamp": false
+    }
+  ],
+  "parts": [
+    {
+      "id": "backing-vocals-ambient-current",
+      "name": "Backing Vocals (Ambient Current)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/backing-vocals-ambient-current.wav",
+      "regions": 24,
+      "inserts": [
+        "Space D",
+        "Channel EQ",
+        "Compressor",
+        "Limiter",
+        "Echo"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "runaway-left-pan-vocals-golden-era-plate",
+      "name": "Runaway Left Pan Vocals (Golden Era Plate)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/runaway-left-pan-vocals-golden-era-plate.wav",
+      "regions": 18,
+      "inserts": [
+        "Channel EQ",
+        "Compressor",
+        "Space D",
+        "Echo"
+      ],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "runaway-right-pan-vocals-golden-era-plate",
+      "name": "Runaway Right Pan Vocals (Golden Era Plate)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/runaway-right-pan-vocals-golden-era-plate.wav",
+      "regions": 18,
+      "inserts": [
+        "Channel EQ",
+        "Compressor",
+        "Space D",
+        "Echo"
+      ],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "boops-and-beeps",
+      "name": "Boops and Beeps",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/boops-and-beeps.wav",
+      "regions": 2,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "lead-verse-vocals-golden-era-plate",
+      "name": "Lead Verse Vocals (Golden Era Plate)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/lead-verse-vocals-golden-era-plate.wav",
+      "regions": 20,
+      "inserts": [
+        "Channel EQ",
+        "Compressor",
+        "Space D"
+      ],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "chorus-guitar-brit-and-clean",
+      "name": "Chorus Guitar (Brit and Clean)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/chorus-guitar-brit-and-clean.wav",
+      "regions": 9,
+      "inserts": [
+        "Channel EQ",
+        "Pedalboard",
+        "Amp",
+        "Noise Gate",
+        "Compressor",
+        "Space D",
+        "Echo"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "bridge-guitar-brit-and-clean",
+      "name": "Bridge Guitar (Brit and Clean)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/bridge-guitar-brit-and-clean.wav",
+      "regions": 4,
+      "inserts": [
+        "Noise Gate",
+        "Pedalboard",
+        "Amp",
+        "Channel EQ",
+        "Compressor",
+        "Space D"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "pre-chorus-guitar-brit-and-clean",
+      "name": "Pre-Chorus Guitar (Brit and Clean)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/pre-chorus-guitar-brit-and-clean.wav",
+      "regions": 6,
+      "inserts": [
+        "Channel EQ",
+        "Noise Gate",
+        "Pedalboard",
+        "Amp",
+        "Compressor",
+        "Space D"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": null
+    },
+    {
+      "id": "chorus-lead-vocals-golden-era-plate",
+      "name": "Chorus Lead Vocals (Golden Era Plate)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/chorus-lead-vocals-golden-era-plate.wav",
+      "regions": 13,
+      "inserts": [
+        "Melodyne",
+        "Channel EQ",
+        "Space D",
+        "Compressor"
+      ],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "1234-vocals-right-pan-vintage-voice",
+      "name": "1234 Vocals Right Pan (Vintage Voice)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/1234-vocals-right-pan-vintage-voice.wav",
+      "regions": 13,
+      "inserts": [
+        "Channel EQ",
+        "Space D",
+        "Compressor",
+        "PitchCor",
+        "Amp",
+        "Bitcrusher",
+        "Tape Delay",
+        "Echo"
+      ],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "1234-vocals-left-pan-vintage-voice",
+      "name": "1234 Vocals Left Pan (Vintage Voice)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/1234-vocals-left-pan-vintage-voice.wav",
+      "regions": 12,
+      "inserts": [
+        "Channel EQ",
+        "Space D",
+        "Compressor",
+        "PitchCor",
+        "Amp",
+        "Bitcrusher",
+        "Tape Delay"
+      ],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "so-many-times-vocal-alternate-swells",
+      "name": "\"So Many Times\" Vocal (Alternate Swells)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/so-many-times-vocal-alternate-swells.wav",
+      "regions": 9,
+      "inserts": [
+        "Space D",
+        "Channel EQ",
+        "Compressor",
+        "Limiter"
+      ],
+      "default_treatment": "live-vocal",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "pitched-down-backing-vocals-ambient-current",
+      "name": "Pitched Down Backing Vocals (Ambient Current)",
+      "kind": "audio",
+      "instrument": {
+        "type": "audio"
+      },
+      "stem": null,
+      "raw_stem": "stems/raw/pitched-down-backing-vocals-ambient-current.wav",
+      "regions": 4,
+      "inserts": [
+        "Space D",
+        "Channel EQ",
+        "Compressor",
+        "Limiter",
+        "Echo"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "vocal"
+    },
+    {
+      "id": "90-s-club-bass-analog-lab",
+      "name": "90's Club Bass (Analog Lab)",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "90's Club Bass",
+        "state": "instruments/90-s-club-bass-analog-lab.aupreset"
+      },
+      "stem": null,
+      "midi": "midi/90-s-club-bass-analog-lab.json",
+      "notes": 116,
+      "regions": 8,
+      "inserts": [
+        "Channel EQ"
+      ],
+      "default_treatment": "midi-clip",
+      "role_hint": "bass"
+    },
+    {
+      "id": "ambient-mood-analog-lab",
+      "name": "Ambient Mood (Analog Lab)",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "Ambient Mood",
+        "state": "instruments/ambient-mood-analog-lab.aupreset"
+      },
+      "stem": null,
+      "midi": "midi/ambient-mood-analog-lab.json",
+      "notes": 197,
+      "regions": 21,
+      "inserts": [],
+      "default_treatment": "midi-clip",
+      "role_hint": "keys"
+    },
+    {
+      "id": "brain-shifting-analog-lab",
+      "name": "Brain Shifting (Analog Lab)",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "Brain Shifting",
+        "state": "instruments/brain-shifting-analog-lab.aupreset"
+      },
+      "stem": null,
+      "midi": "midi/brain-shifting-analog-lab.json",
+      "notes": 47,
+      "regions": 22,
+      "inserts": [],
+      "default_treatment": "midi-clip",
+      "role_hint": "keys"
+    },
+    {
+      "id": "alaska-analog-lab",
+      "name": "Alaska (Analog Lab)",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "Alaska",
+        "state": "instruments/alaska-analog-lab.aupreset"
+      },
+      "stem": null,
+      "midi": "midi/alaska-analog-lab.json",
+      "notes": 89,
+      "regions": 7,
+      "inserts": [],
+      "default_treatment": "midi-clip",
+      "role_hint": "keys"
+    },
+    {
+      "id": "brassion-non-lead-analog-lab",
+      "name": "Brassion (non lead) (Analog Lab)",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "Brassison",
+        "state": "instruments/brassion-non-lead-analog-lab.aupreset"
+      },
+      "stem": null,
+      "midi": "midi/brassion-non-lead-analog-lab.json",
+      "notes": 157,
+      "regions": 22,
+      "inserts": [
+        "Channel EQ"
+      ],
+      "default_treatment": "midi-clip",
+      "role_hint": "lead"
+    },
+    {
+      "id": "agressive-bass-analog-lab",
+      "name": "Agressive Bass (Analog Lab)",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "Untitled",
+        "state": "instruments/agressive-bass-analog-lab.aupreset"
+      },
+      "stem": null,
+      "midi": "midi/agressive-bass-analog-lab.json",
+      "notes": 41,
+      "regions": 12,
+      "inserts": [],
+      "default_treatment": "midi-clip",
+      "role_hint": "bass"
+    },
+    {
+      "id": "electronic-flute-analog-lab",
+      "name": "Electronic Flute (Analog Lab)",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "Electronic Flute",
+        "state": "instruments/electronic-flute-analog-lab.aupreset"
+      },
+      "stem": null,
+      "midi": "midi/electronic-flute-analog-lab.json",
+      "notes": 121,
+      "regions": 13,
+      "inserts": [
+        "Channel EQ",
+        "Tremolo"
+      ],
+      "default_treatment": "midi-clip",
+      "role_hint": "lead"
+    },
+    {
+      "id": "brassion-lead-analog-lab",
+      "name": "Brassion (Lead) (Analog Lab)",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "Brassison",
+        "state": "instruments/brassion-lead-analog-lab.aupreset"
+      },
+      "stem": null,
+      "midi": "midi/brassion-lead-analog-lab.json",
+      "notes": 101,
+      "regions": 12,
+      "inserts": [
+        "Channel EQ"
+      ],
+      "default_treatment": "midi-clip",
+      "role_hint": "lead"
+    },
+    {
+      "id": "brassion-low-analog-lab",
+      "name": "Brassion (Low) (Analog Lab)",
+      "kind": "midi",
+      "instrument": {
+        "type": "analoglab",
+        "preset": "Brassison",
+        "state": "instruments/brassion-low-analog-lab.aupreset"
+      },
+      "stem": null,
+      "midi": "midi/brassion-low-analog-lab.json",
+      "notes": 26,
+      "regions": 3,
+      "inserts": [],
+      "default_treatment": "midi-clip",
+      "role_hint": "keys"
+    },
+    {
+      "id": "kick-battle-blocks",
+      "name": "Kick - Battle Blocks",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Quick Sampler",
+        "preset": null
+      },
+      "stem": null,
+      "midi": "midi/kick-battle-blocks.json",
+      "notes": 784,
+      "regions": 7,
+      "inserts": [
+        "Channel EQ"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "drums"
+    },
+    {
+      "id": "rimshot-analog-architecture",
+      "name": "Rimshot - Analog Architecture",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Quick Sampler",
+        "preset": null
+      },
+      "stem": null,
+      "midi": "midi/rimshot-analog-architecture.json",
+      "notes": 153,
+      "regions": 8,
+      "inserts": [
+        "Channel EQ"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "drums"
+    },
+    {
+      "id": "kick-blazing-hot",
+      "name": "Kick - Blazing Hot",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Quick Sampler",
+        "preset": null
+      },
+      "stem": null,
+      "midi": "midi/kick-blazing-hot.json",
+      "notes": 158,
+      "regions": 11,
+      "inserts": [
+        "Channel EQ"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "drums"
+    },
+    {
+      "id": "clap-orion",
+      "name": "Clap - Orion",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Quick Sampler",
+        "preset": null
+      },
+      "stem": null,
+      "midi": "midi/clap-orion.json",
+      "notes": 150,
+      "regions": 8,
+      "inserts": [
+        "Channel EQ",
+        "SilverVerb"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "drums"
+    },
+    {
+      "id": "clap-hardwired",
+      "name": "Clap - Hardwired",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Quick Sampler",
+        "preset": null
+      },
+      "stem": null,
+      "midi": "midi/clap-hardwired.json",
+      "notes": 97,
+      "regions": 8,
+      "inserts": [
+        "Channel EQ"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "drums"
+    },
+    {
+      "id": "tom-high-modern-808",
+      "name": "Tom High - Modern 808",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Quick Sampler",
+        "preset": null
+      },
+      "stem": null,
+      "midi": "midi/tom-high-modern-808.json",
+      "notes": 138,
+      "regions": 6,
+      "inserts": [
+        "Channel EQ",
+        "ChromaVerb",
+        "Space D"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "drums"
+    },
+    {
+      "id": "tom-high-modern-808-2",
+      "name": "Tom High - Modern 808 (2)",
+      "kind": "midi",
+      "instrument": {
+        "type": "none"
+      },
+      "stem": null,
+      "midi": "midi/tom-high-modern-808-2.json",
+      "notes": 156,
+      "regions": 9,
+      "inserts": [],
+      "default_treatment": "backing-audio",
+      "role_hint": "drums"
+    },
+    {
+      "id": "snare-sapphire",
+      "name": "Snare - Sapphire",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Quick Sampler",
+        "preset": null
+      },
+      "stem": null,
+      "midi": "midi/snare-sapphire.json",
+      "notes": 25,
+      "regions": 4,
+      "inserts": [
+        "Channel EQ",
+        "Space D",
+        "ChromaVerb"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "drums"
+    },
+    {
+      "id": "snare-sapphire-w-echo",
+      "name": "Snare - Sapphire (w/Echo)",
+      "kind": "midi",
+      "instrument": {
+        "type": "logic-builtin",
+        "name": "Quick Sampler",
+        "preset": null
+      },
+      "stem": null,
+      "midi": "midi/snare-sapphire-w-echo.json",
+      "notes": 232,
+      "regions": 3,
+      "inserts": [
+        "Channel EQ",
+        "Space D",
+        "ChromaVerb",
+        "Echo"
+      ],
+      "default_treatment": "backing-audio",
+      "role_hint": "drums"
+    }
+  ],
+  "ignored_tracks": [
+    {
+      "name": "Audio 9",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Deep Down Riser 01",
+      "status": "MISSING",
+      "reason": "plays an Apple Loop stored outside the project; include it in the Logic stem export"
+    },
+    {
+      "name": "Low Gravity Bell Riser FX",
+      "status": "MISSING",
+      "reason": "plays an Apple Loop stored outside the project; include it in the Logic stem export"
+    },
+    {
+      "name": "Dubstep Riser FX 03",
+      "status": "MISSING",
+      "reason": "plays an Apple Loop stored outside the project; include it in the Logic stem export"
+    },
+    {
+      "name": "Jungle",
+      "status": "empty",
+      "reason": "no regions"
+    },
+    {
+      "name": "Preview",
+      "status": "internal",
+      "reason": "Logic internal (master/preview/metronome); the tool generates its own click"
+    },
+    {
+      "name": "Small Hall/1.6s Short Vocal Hall",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Channel EQ, Space D); print it as an FX stem"
+    },
+    {
+      "name": "Large Hall/4.7s Prison Main Floor",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Channel EQ, Space D); print it as an FX stem"
+    },
+    {
+      "name": "Heavenly Mod",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (ModDel, Flanger, Phaser); print it as an FX stem"
+    },
+    {
+      "name": "Heavenly Tweed",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Compressor); print it as an FX stem"
+    },
+    {
+      "name": "Small Room/0.4s Snare Chamber",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Channel EQ, Space D); print it as an FX stem"
+    },
+    {
+      "name": "Festival Drop",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Phat FX, Channel EQ, Bitcrusher); print it as an FX stem"
+    },
+    {
+      "name": "Reverb",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (ChromaVerb); print it as an FX stem"
+    },
+    {
+      "name": "Delay",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (St-Delay); print it as an FX stem"
+    },
+    {
+      "name": "Sidechain Noise Bus",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Compressor); print it as an FX stem"
+    },
+    {
+      "name": "Ambience/0.2s Long Ambience",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Channel EQ, Space D); print it as an FX stem"
+    },
+    {
+      "name": "Small Plate/1.1s Vocal Plate",
+      "status": "covered-by-fx-stem",
+      "reason": "aux return (Channel EQ, Space D); print it as an FX stem"
+    },
+    {
+      "name": "Click",
+      "status": "internal",
+      "reason": "Logic internal (master/preview/metronome); the tool generates its own click"
+    },
+    {
+      "name": "Master",
+      "status": "internal",
+      "reason": "Logic internal (master/preview/metronome); the tool generates its own click"
+    }
+  ],
+  "quicksampler_files": [
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Clave - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Snare 3 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Shaker 2 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Kick 2 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Horn - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Hardwired/Clap - Hardwired.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Kick 3 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Blazing Hot Kit/Kick - Blazing Hot.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Kick 1 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Snare 1 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Ride - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Crash - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Snare Noise - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Sapphire Kit/Snare_Sapphire.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Battle Blocks Kit/Kick - Battle Blocks.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Perc 3 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Sub - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Noise - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Analog Architecture Kit/RimShot Analog Architecture.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Clap 2 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Shaker 1 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Hi-Hat 1 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Perc 2 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Hi-Hat 2 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Perc FX 1 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Snare 2 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Clap 1 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Hi-Hat Open - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Orion Kit/Clap_Orion.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Modern 808/Tom_High_Modern808.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Perc FX 2 - Festival Drop.aif",
+    "/Library/Application Support/Logic/EXS Factory Samples/03 Drums & Percussion/02 Electronic Drum Kits/Festival Drop/Perc 1 - Festival Drop.aif"
+  ],
+  "warnings": [
+    "5 audio file(s) listed by Logic were not found inside Media/Audio Files and cannot be copied yet: /Library/Audio/Apple Loops/Apple/20 Chromium Fray/Deep Down Riser 01.caf, /Library/Audio/Apple Loops/Apple/06 Deep House/Low Gravity Bell Riser FX.caf, Jungle.caf, /Library/Audio/Apple Loops/Apple/03 Dubstep/Dubstep Riser FX 03.caf, /Library/Audio/Apple Loops/Apple/19 Transition Effects/Pressure Release 02.caf",
+    "This project references 34 software-instrument file(s). MIDI notes were transferred as native MIDI tracks (and exported to MIDI/), but the software instruments and their settings are not transferred — reload them manually in Ableton.",
+    "Excluded 40 unused or unreferenced audio file(s) from the selected Logic alternative.",
+    "79 take folder(s) play their comp or active take here, read from the Logic project on 9 track(s): 1234 Vocals Left Pan (Vintage Voice), 1234 Vocals Right Pan (Vintage Voice), Backing Vocals (Ambient Current), Bridge Guitar (Brit and Clean), Chorus Guitar (Brit and Clean), .... Compare these with Logic, or flatten the take folders in Logic before converting.",
+    "1 Logic track(s) share a name with another track and were numbered to keep them separate: Tom High - Modern 808 (2)",
+    "Skipped 1 muted MIDI region(s) as Logic would not play them: 90's Club Bass (Analog Lab): Untitled",
+    "3 looped audio region(s) were written as repeated clips: Chorus Lead Vocals (Golden Era Plate): Golden Era Plate#15.3 x5, Chorus Lead Vocals (Golden Era Plate): Golden Era Plate#15.7 x2, Chorus Lead Vocals (Golden Era Plate): Golden Era Plate#15.8 x4",
+    "5 audio file(s) referenced by the arrangement are not in the audio folder and were skipped: Deep Down Riser 01.caf, Dubstep Riser FX 03.caf, Jungle.caf, Low Gravity Bell Riser FX.caf, Pressure Release 02.caf",
+    "18 audio file(s) are used in the Logic project, but the converter found no region for them, so they are MISSING from the result: 1234 Vocals Right Pan (Vintage Voice)#01.wav, Brit and Clean#04.wav, Golden Era Plate#16.wav, Golden Era Plate#18.wav, Golden Era Plate#20.wav, .... The files are fine; part of this project could not be read. Please report it."
+  ],
+  "performers": [],
+  "lineups": {
+    "default": {
+      "description": "Everything plays back; vocals live",
+      "assignments": {
+        "runaway-left-pan-vocals-golden-era-plate": {
+          "treatment": "backing-audio"
+        },
+        "runaway-right-pan-vocals-golden-era-plate": {
+          "treatment": "backing-audio"
+        },
+        "lead-verse-vocals-golden-era-plate": {
+          "treatment": "live-vocal",
+          "performer": "matt",
+          "rig": "matt-vox"
+        },
+        "chorus-lead-vocals-golden-era-plate": {
+          "treatment": "live-vocal",
+          "performer": "matt",
+          "rig": "matt-vox"
+        },
+        "1234-vocals-right-pan-vintage-voice": {
+          "treatment": "backing-audio"
+        },
+        "1234-vocals-left-pan-vintage-voice": {
+          "treatment": "backing-audio"
+        },
+        "so-many-times-vocal-alternate-swells": {
+          "treatment": "backing-audio"
+        },
+        "kick-battle-blocks": {
+          "treatment": "live-drums",
+          "performer": "drummer",
+          "rig": "drummer-kit"
+        },
+        "90-s-club-bass-analog-lab": {
+          "treatment": "live-guitar",
+          "performer": "bassist",
+          "rig": "bassist-di"
+        },
+        "ambient-mood-analog-lab": {
+          "treatment": "live-midi",
+          "performer": "matt",
+          "rig": "matt-keys"
+        },
+        "brain-shifting-analog-lab": {
+          "treatment": "live-midi",
+          "performer": "keys-2",
+          "rig": "keys-2-keys"
+        },
+        "alaska-analog-lab": {
+          "treatment": "live-midi",
+          "performer": "keys-2",
+          "rig": "keys-2-keys"
+        },
+        "brassion-non-lead-analog-lab": {
+          "treatment": "live-midi",
+          "performer": "matt",
+          "rig": "matt-keys"
+        },
+        "agressive-bass-analog-lab": {
+          "treatment": "live-guitar",
+          "performer": "bassist",
+          "rig": "bassist-di"
+        },
+        "electronic-flute-analog-lab": {
+          "treatment": "live-midi",
+          "performer": "keys-2",
+          "rig": "keys-2-keys"
+        },
+        "brassion-lead-analog-lab": {
+          "treatment": "backing-audio"
+        },
+        "brassion-low-analog-lab": {
+          "treatment": "backing-audio"
+        }
+      },
+      "performers": [
+        "matt",
+        "keys-2",
+        "drummer",
+        "bassist"
+      ],
+      "name": "Default"
+    }
+  },
+  "options": {
+    "auto_advance": true
+  }
+}
