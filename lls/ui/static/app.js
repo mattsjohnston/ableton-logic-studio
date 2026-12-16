@@ -47,7 +47,7 @@ const pref = {
 const S = {
   songs: [], slug: null, song: null, saved: '', band: null, bandSaved: '', activity: null,
   lineupId: 'default', view: VIEW_IDS.includes(location.hash.slice(1)) ? location.hash.slice(1) : pref.get('view', 'arrange'), side: pref.get('side', 'checks'),
-  selSec: null, renaming: null, highlight: null, zoom: 0,
+  selSec: null, renaming: null, highlight: null, zoom: 0, sel: new Set(), selAnchor: null,
   hist: [], fut: [], issues: [], vState: 'idle', vMsg: '', shellKey: '',
   imp: null,                                                   // Import view state
   sls: [], slSlug: pref.get('setlist', null), sl: null, slSaved: '', slJob: null, slResult: null, slErr: '',
@@ -247,7 +247,7 @@ async function loadSong(slug) {
   const [song, activity] = await Promise.all([api('GET', `/songs/${slug}`), api('GET', `/songs/${slug}/activity`).catch(() => null)]);
   if (slug !== S.slug) { PV.reset(); S.pv.solo.clear(); S.pv.mute.clear(); S.pv.loop = null; S.live.loop = null; S.live.cursor = 0; S.pv.cue = null; S.pv.cueSig = ''; S.pv.cues = !!(song.options || {}).cues; }
   S.slug = slug; S.song = normalize(song); S.saved = JSON.stringify(S.song); S.activity = activity;
-  S.hist = []; S.fut = []; S.selSec = null; S.highlight = null; S.shellKey = '';
+  S.hist = []; S.fut = []; S.selSec = null; S.highlight = null; S.sel.clear(); S.selAnchor = null; S.shellKey = '';
   const lids = Object.keys(S.song.lineups);
   const wantL = pref.get('lineup:' + slug, null);
   S.lineupId = lids.includes(wantL) ? wantL : lids[0];
@@ -1012,7 +1012,7 @@ function card(p) {
   const can = stemOf(p) || synthOf(p), on = AUD.pid === p.id && (PV.playing || PV.preparing);
   const aud = `<button class="aud-btn" data-act="audition" data-part="${esc(p.id)}" aria-pressed="${on}" ${can ? '' : 'disabled'}
      data-tip="${can ? `Listen to this part on its own&#10;Loops its busiest section${synthOf(p) ? ' (browser synth: a rough idea of the notes, not the real sound)' : ''}. Click a section in the strip to hear that one` : 'Nothing to play: no stem or MIDI'}">${on ? '■' : '▶'}</button>`;
-  return `<div class="card ${hl ? 'hl' : ''}" draggable="true" tabindex="0" data-part="${esc(p.id)}" data-dragpart="${esc(p.id)}"
+  return `<div class="card ${hl ? 'hl' : ''} ${S.sel.has(p.id) ? 'sel' : ''}" draggable="true" tabindex="0" data-part="${esc(p.id)}" data-dragpart="${esc(p.id)}"
      data-tip-rich="part" data-tip-pos="right">
     <div class="c1">${aud}<span class="issue-dot"></span><span class="cname">${esc(p.name)}</span>
     ${chip(t, `data-act="tmenu" data-part="${esc(p.id)}"`, 'mini')}</div>
@@ -1025,7 +1025,7 @@ VIEWS.lineup = {
       <span class="lbl">Performers</span><div class="perf-toggles" id="perf-toggles"></div>
       <span class="sep"></span>
       <button class="btn small" data-act="suggest">Suggest for N performers…</button>
-      <span class="hint">Drag parts onto a rig to play them live · back to Playback to unassign · focus a card and press a zone number</span>
+      <span class="hint">Drag parts onto a rig to play them live · back to Playback to unassign · shift-click or ⌘-click to pick several · focus a card and press a zone number</span>
     </div>
     <div class="board" id="board"></div>`,
   fill() {
@@ -1637,7 +1637,7 @@ function uniqueLineupId(base) {
   while (S.song.lineups[id]) id = `${slugify(base)}-${n++}`;
   return id;
 }
-function selectLineup(id) { S.lineupId = id; pref.set('lineup:' + S.slug, id); S.highlight = null; render(); runValidate(); lvSchedule(0); }
+function selectLineup(id) { S.lineupId = id; pref.set('lineup:' + S.slug, id); S.highlight = null; S.sel.clear(); S.selAnchor = null; render(); runValidate(); lvSchedule(0); }
 
 async function newLineup() {
   const name = await promptDialog('New lineup', 'Name', 'Full band'); if (!name) return;
@@ -1969,7 +1969,7 @@ function wire() {
     const cell = ev.target.closest('.cell');
     if (cell && ev.altKey) { mutate(() => setOverride(cell.dataset.part, cell.dataset.sid, null)); return; }
     const card = ev.target.closest('.card');
-    if (card) { highlight(card.dataset.part, null); return; }
+    if (card) { cardClick(card, ev); return; }
     const ph = ev.target.closest('.ph[data-part]');
     if (ph) highlight(ph.dataset.part, null);
   });
@@ -2056,7 +2056,15 @@ function wire() {
       if (ev.target.closest('input, select')) { ev.preventDefault(); return; }
       ev.dataTransfer.setData('application/x-lls-slrow', row.dataset.slrow); ev.dataTransfer.effectAllowed = 'move'; row.classList.add('dragging');
     } else if (t) { ev.dataTransfer.setData('application/x-lls-treatment', t.dataset.dragT); ev.dataTransfer.setData('text/plain', t.dataset.dragT); ev.dataTransfer.effectAllowed = 'copy'; }
-    else if (card) { ev.dataTransfer.setData('application/x-lls-part', card.dataset.dragpart); ev.dataTransfer.setData('text/plain', card.dataset.dragpart); ev.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); }
+    else if (card) {
+      const pid = card.dataset.dragpart, pids = S.sel.has(pid) ? cardOrder().filter((id) => S.sel.has(id)) : [pid];
+      ev.dataTransfer.setData('application/x-lls-part', JSON.stringify(pids)); ev.dataTransfer.setData('text/plain', pids.join('\n')); ev.dataTransfer.effectAllowed = 'move';
+      for (const id of pids) $(`.card[data-part="${CSS.escape(id)}"]`)?.classList.add('dragging');
+      if (pids.length > 1) {   // drag image: an "N parts" badge instead of just the grabbed card
+        const g = document.createElement('div'); g.className = 'drag-count'; g.textContent = `${pids.length} parts`;
+        document.body.appendChild(g); ev.dataTransfer.setDragImage(g, 10, 10); setTimeout(() => g.remove(), 0);
+      }
+    }
   });
   main.addEventListener('dragend', () => { $$('.dragging, .dropover').forEach((e) => e.classList.remove('dragging', 'dropover')); });
   const target = (ev) => {
@@ -2123,9 +2131,32 @@ function wire() {
   new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (S.song && S.view === 'arrange' && $('#tl')) VIEWS.arrange.fill(); }); }).observe(main);
 }
 
-function dropPart(pid, zone) {
-  if (zone.dataset.drop === 'rig') mutate(() => assignToRig(pid, zone.dataset.perf, zone.dataset.rig));
-  else mutate(() => toPlayback(pid, zone.dataset.t || null));
+function dropPart(pid, zone) {   // pid: one part id, or a JSON list of them (multi-select)
+  let pids; try { pids = JSON.parse(pid); } catch { pids = pid; }
+  pids = (Array.isArray(pids) ? pids : [pids]).filter((id) => partById(id));
+  if (!pids.length) return;
+  if (zone.dataset.drop === 'rig') mutate(() => pids.forEach((id) => assignToRig(id, zone.dataset.perf, zone.dataset.rig)));
+  else mutate(() => pids.forEach((id) => toPlayback(id, zone.dataset.t || null)));
+}
+
+// Lineup board selection: click = just this card · shift-click = range from the last clicked · cmd-click = add/remove
+function cardOrder() { return $$('#board .card[data-part]').map((c) => c.dataset.part); }
+function cardClick(card, ev) {
+  const pid = card.dataset.part, order = cardOrder();
+  if (ev.shiftKey && S.selAnchor && order.includes(S.selAnchor)) {
+    const [a, b] = [order.indexOf(S.selAnchor), order.indexOf(pid)].sort((x, y) => x - y);
+    if (!(ev.metaKey || ev.ctrlKey)) S.sel.clear();
+    order.slice(a, b + 1).forEach((id) => S.sel.add(id));
+    renderMain(); return;
+  }
+  if (ev.metaKey || ev.ctrlKey) {
+    if (S.sel.has(pid)) S.sel.delete(pid); else S.sel.add(pid);
+    S.selAnchor = pid; renderMain(); return;
+  }
+  const only = S.sel.size === 1 && S.sel.has(pid);
+  S.sel.clear(); if (!only) S.sel.add(pid);
+  S.selAnchor = pid;
+  highlight(pid, null);
 }
 
 function setView(v) {
@@ -2202,13 +2233,14 @@ function onKey(ev) {
   const card = ev.target.closest?.('.card');
   if (card && /^[0-9]$/.test(ev.key)) {
     ev.preventDefault();
-    if (ev.key === '0') { dropPart(card.dataset.part, { dataset: { drop: 'playback' } }); return; }
+    const pids = JSON.stringify(S.sel.has(card.dataset.part) ? [...S.sel] : [card.dataset.part]);
+    if (ev.key === '0') { dropPart(pids, { dataset: { drop: 'playback' } }); return; }
     const z = $(`.zone[data-zone="${ev.key}"]`);
-    if (z) dropPart(card.dataset.part, z);
+    if (z) dropPart(pids, z);
     return;
   }
   if (card && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); $('.chip', card).click(); return; }
-  if (ev.key === 'Escape') { S.selSec = null; S.highlight = null; renderMain(); return; }
+  if (ev.key === 'Escape') { S.selSec = null; S.highlight = null; S.sel.clear(); renderMain(); return; }
   if (S.view !== 'arrange') return;
   if (ev.key === ' ' && !ev.target.closest?.('button, a')) { ev.preventDefault(); tpToggle(); return; }
   if (ev.key === 'Home') { ev.preventDefault(); onAct('pv-zero', document.body); return; }

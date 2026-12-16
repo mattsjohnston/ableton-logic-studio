@@ -191,6 +191,9 @@ input[type=range] { accent-color: var(--accent2); width: 90px; }
 .card:hover { border-color: var(--faint); }
 .card.hl { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .card.dragging { opacity: .4; }
+.card { user-select: none; -webkit-user-select: none; }
+.card.sel { background: color-mix(in srgb, var(--accent) 16%, var(--panel2)); border-color: color-mix(in srgb, var(--accent) 60%, var(--line2)); }
+.drag-count { position: fixed; top: -100px; left: 0; padding: 4px 10px; border-radius: 5px; background: var(--accent); color: #fff; font-weight: 600; font-size: 12px; }
 .card .c1, .card .c2 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .card .cname { flex: 1; min-width: 0; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .badge { flex: none; max-width: 140px; }
