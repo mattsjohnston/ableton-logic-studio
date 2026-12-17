@@ -1,0 +1,49 @@
+# Stage Deck: a personal performance screen per musician
+
+`/stage` (served by the same UI server as Show mode; on a phone or iPad use the link in Show → Phones). Pick who you are, and you get
+views made of widgets: where you are in the song, the next cue, the chord now and coming, the whole song as a waveform with a sliding
+window, a runway of your parts, your keyboard with falling notes, pads, a tape deck, a ring clock, setlist and Go. The look is "E4"
+(flat dark chrome, black screen, thin-line drawings); themes: Coral, Amber, Ice, Mono.
+
+## Using it
+- **Top bar** (the only physical-looking controls): who you are, view tabs, song ‹ ›, FLASH (screen flash on section change),
+  COUNT (big beat count in the last bar before a change), LOCK/LIVE (section and song taps are ignored while locked; default locked
+  except for Conductor), brightness knob, THEME, EDIT.
+- **Edit** a view: drag widgets, drag edges/corners to resize, ⚙ for the widget's settings (e.g. Keys: octaves shown, look-ahead,
+  which parts), ✕ to remove, ＋ Widget to add, plus duplicate/delete/rename/reset view and ＋ for a new view. On a phone (4 columns)
+  the layout is derived from the wide one until you edit it there ("Reset phone layout" goes back to auto).
+- Widgets adapt to their size: Section/Next/Chord drop detail down to a single line; Keys keeps key height and gives extra height to
+  the falling-note lane; Sections turns into a strip of chips when short; Pads grow a column per ~96px.
+- **Preview mode** runs when Live isn't connected (or `?demo=1`): a local clock plays the song so you can lay out views at home.
+  URL helpers: `?who=<id>`, `?view=<id>`, `?edit=1`, `?idx=<setlist position>`, `?lineup=<id>`.
+
+## Data
+- Position: `/api/show/state` (AbletonOSC: scene + beats into the section + tempo). The page polls every 250 ms and runs its own clock
+  from tempo in between, so beats, bars, chord changes and the count never wait on Wi-Fi; each poll nudges the clock (snaps if more
+  than half a beat off).
+- Song: `/api/stage/song` (sections, who plays what live, per-bar activity, the mix waveform if `song.mix` exists, notes of live MIDI
+  parts for the keys widget). Cached on file mtimes.
+- **Chords**: if `song.json` has `"chords": [{"b": <beat>, "name": "Em7"}, ...]` (beats from bar 1, same as sections) that is used and
+  shown as exact. Otherwise they are detected from the MIDI of harmonic parts (one reading per half bar) and the chord widget says
+  "~ from MIDI": good for a guide, not gospel. Logic chord-track data can be put in that `chords` list.
+- Keyboard split: optional `"split": <MIDI note>` on a keys rig in `band.json` draws a split line on the keys widget.
+- Layouts: `stage.json` at the repo root (committed, so both Macs share views). Device settings (theme, brightness, flash, count, who) stay
+  in the browser. Last save wins if two devices edit the same performer at once.
+- Pads: "Backing on/off" mutes the Live tracks of a role group (POST `/api/stage/pad`, mute only: solo is left alone); "Jump to section"
+  and "Cues" pads reuse Show mode's fire/stop.
+- A lineup can name a performer that `band.json` doesn't have (renamed/removed): they still appear in the picker, flagged.
+
+## Connecting devices (latency)
+- Same Wi-Fi as the laptop, link with the key (Show → Phones; a QR code of that link is not built yet). The stage show runs in Live without any of this.
+- What matters on stage is not raw latency but jitter and drop-outs: cues are computed from the tempo on each device, so a late packet
+  moves nothing; a dropped Wi-Fi only freezes the screen's *correction*, not its clock (it keeps running; a banner appears after 2 failed polls).
+- Use a dedicated router or travel router for the band (no internet needed, no venue Wi-Fi, no client isolation), 5 GHz, fixed channel,
+  devices on DHCP reservations. A phone hotspot or the Mac's Internet Sharing works in a pinch; a wired Ethernet/USB-C iPad adapter
+  is the most reliable for a keyboard player who doesn't move.
+- Pads/Go/section taps are HTTP POSTs to the laptop and then OSC to Live: roughly 30-80 ms plus Live's launch quantize (1 bar).
+- Not done yet: server push (SSE/WebSocket) and AbletonOSC beat listeners instead of polling; a QR code image in the Phones dialog.
+
+## Files
+`lls/stage.py` (chords, layout storage), `lls/ui/server.py` (`/api/stage/*`), `lls/ui/static/stage.{html,css,js}`, `stage-grid.js`
+(pure grid maths), `stage-widgets.js`, `fonts/` (bundled: the stage Wi-Fi has no internet). Tests: `tests/test_stage.py`,
+`tests/js/stage_grid.test.mjs` (run by the Python test when `node` exists).

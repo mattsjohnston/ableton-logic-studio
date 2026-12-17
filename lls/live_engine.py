@@ -182,6 +182,12 @@ class LiveLink:
     def stop(self):
         with self.lock: self.loop = None; self._c().stop_all()
 
+    def set_mute(self, pairs):
+        """[(track index, muted)]: mute only, solo is left alone (the Stage Deck pads)."""
+        with self.lock:
+            c = self._c()
+            for i, on in pairs: c.set_track_mute(i, on)
+
     def set_mix(self, plan):
         with self.lock:
             c = self._c()

@@ -48,6 +48,12 @@ Live engine (AbletonOSC, lls.live_engine; the OSC reply port is bound on first u
   POST /api/live/stop                     -> stops all clips and the transport
   POST /api/live/mix                      <- {slug, lineup_id, solo: [part], mute: [part]} | {tracks: {name: {mute, solo}}}
                                               -> {tracks: [{index, name, parts, mute, solo}], unmapped: [part]}
+Stage Deck (lls.stage; the /stage page: one screen per musician, widgets on a grid; reads /api/show/state for the position):
+  GET  /api/stage/song?slug=&lineup=      -> {sections, parts (+ who plays them live), notes of live MIDI parts, chords (+ chord_src), wave, performers}
+  GET  /api/stage/songs                   -> [{slug, title, lineups}]  (preview mode when Live is off)
+  GET|PUT /api/stage/layouts              <-> stage.json (per-performer views; shape-checked, atomic)
+  POST /api/stage/pad                     <- {slug, lineup, part, mute}  mutes/unmutes the Live tracks one part plays on
+  Also served on the LAN listener (with the key): /stage, /static/stage*, /static/fonts/*, /api/stage/*.
 Show mode (lls.show; the /show page, for a phone or iPad on the music stand):
   GET  /api/show/state?setlist=           -> {setlists, setlist: {slug, name, built, songs: [{i, slug, title, lineup, notes,
                                               tempo, built}]}, live: {connected, playing, tempo, scene, fired}, loaded:
@@ -76,7 +82,7 @@ RIG_KINDS = {"keys", "drums", "guitar", "bass", "vocal", "grid"}
 MAX_BODY = 8 * 1024 * 1024
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/json",
-        ".wav": "audio/wav", ".aif": "audio/aiff", ".aiff": "audio/aiff"}
+        ".woff2": "font/woff2", ".wav": "audio/wav", ".aif": "audio/aiff", ".aiff": "audio/aiff"}
 
 
 class ApiError(Exception):
@@ -140,6 +146,10 @@ def check_band(b):
             ch = r.get("midi_channel")
             if ch is not None and not (isinstance(ch, int) and 1 <= ch <= 16): raise ApiError(400, f"rig {r['id']}: midi_channel 1-16 or null")
             rids.add(r["id"])
+        if "access" in p:
+            from lls import access as AC
+            try: AC.check_access(p["access"])
+            except ValueError as e: raise ApiError(400, f"{p['id']}: {e}")
 
 
 # ---------- files ----------
@@ -180,6 +190,8 @@ def _jsonable(x):
 # ---------- activity (what plays in each bar) ----------
 
 _act_cache, _act_lock = {}, threading.Lock()
+_stage_cache, _stage_lock = {}, threading.Lock()
+_cover_cache = {}   # slug -> (mtime key, cover) for song cards
 
 
 def _wav_levels(path, tempo, bpb, nbars):
@@ -493,7 +505,10 @@ class Handler(BaseHTTPRequestHandler):
     live_open_timeout = 20.0        # POST /api/live/open: seconds to wait for Live to load the set
     show = None                     # shared show-mode state (make_server); the LAN listener's handler shares it
     remote_key = None               # set only on the LAN listener's handler class
-    REMOTE_PATHS = ("/", "/show", "/static/show.js", "/static/show.css")
+    member = None                   # per request on the LAN listener: performer id from a join link, "guest" for the shared key, None = host
+    REMOTE_PATHS = ("/", "/show", "/stage", "/static/show.js", "/static/show.css")
+    JOIN_PREFIX = "/join/"
+    REMOTE_PREFIXES = ("/api/show/", "/api/stage/", "/static/stage", "/static/fonts/")
 
     def log_message(self, fmt, *args):
         if not self.quiet: sys.stderr.write("[ui] " + fmt % args + "\n")
@@ -547,14 +562,42 @@ class Handler(BaseHTTPRequestHandler):
         if host not in ("127.0.0.1", "localhost", "::1"): raise ApiError(403, "local requests only")
 
     def check_access(self, path):
+        self.member = None
         if not self.remote_key: return self.local_only()
-        # LAN listener: Show page + /api/show/* only, and only with the key (?k= once, then the cookie it sets)
-        if not (path in self.REMOTE_PATHS or path.startswith("/api/show/")): raise ApiError(404, "not found")
+        # LAN listener. Two ways in: a personal join link (/join/<token> -> cookie), which identifies a performer and carries
+        # that person's permissions; or the shared Show key (?k=, cookie), the old phone remote, which gets guest rights.
+        if path.startswith(self.JOIN_PREFIX): return    # handled in dispatch
+        if not (path in self.REMOTE_PATHS or path.startswith(self.REMOTE_PREFIXES)): raise ApiError(404, "not found")
         cookie = dict(c.strip().split("=", 1) for c in (self.headers.get("Cookie") or "").split(";") if "=" in c)
+        from lls import access as AC
+        who = AC.find(self.access_path, cookie.get("lls_member"))
+        if who:
+            self.member = who
+            self.show["seen"][who] = time.time()
+            return
         given = self.query.get("k") or cookie.get("lls_show") or ""
         if not hmac.compare_digest(given.encode(), self.remote_key.encode()):
-            raise ApiError(403, "This link is missing the show key. Open the link shown on the laptop's Show page.")
+            raise ApiError(403, "This link is missing its key. Ask the host for your join link (Band page).")
+        self.member = "guest"
         if self.query.get("k"): self._set_cookie = True
+
+    @property
+    def access_path(self): return os.path.join(self.root, "out", "access.json")
+
+    def perms(self):
+        """Permission ids for this request: everything for the host Mac, the guest set for the shared key, else the person's."""
+        from lls import access as AC
+        if not self.remote_key: return set(AC.PERM_IDS)
+        if self.member == "guest": return set(AC.GUEST)
+        perf = next((p for p in (self._band_doc().get("performers") or []) if p.get("id") == self.member), None)
+        return AC.effective(perf)
+
+    def need(self, perm, what):
+        if perm not in self.perms(): raise ApiError(403, f"You don't have permission to {what}. Ask the host to change it on the Band page.")
+
+    def _band_doc(self):
+        try: return read_json(os.path.join(self.root, "band.json"))
+        except (OSError, ValueError): return {}
 
     def dispatch(self, method):
         u = urlparse(self.path)
@@ -562,6 +605,7 @@ class Handler(BaseHTTPRequestHandler):
         self._set_cookie = False
         try:
             self.check_access(path)
+            if self.remote_key and path.startswith(self.JOIN_PREFIX): return self.join(path[len(self.JOIN_PREFIX):])
             if path.startswith("/api/"):
                 return self.api(method, [unquote(p) for p in path[5:].split("/") if p])
             if method != "GET": raise ApiError(405, "method not allowed")
@@ -571,6 +615,16 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001 — report, don't kill the server
             traceback.print_exc()
             self.send_json(500, {"error": f"{type(e).__name__}: {e}"})
+
+    def join(self, token):
+        """A musician opens their personal link: remember it in a cookie and go to the stage screen."""
+        from lls import access as AC
+        who = AC.find(self.access_path, token.strip("/"))
+        if not who: raise ApiError(403, "This join link isn't valid any more. Ask the host for a new one.")
+        self.send_response(302)
+        self.send_header("Set-Cookie", f"lls_member={token.strip('/')}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly")
+        self.send_header("Location", "/stage")
+        self.send_header("Content-Length", "0"); self.end_headers()
 
     def do_GET(self): self.dispatch("GET")
     def do_PUT(self): self.dispatch("PUT")
@@ -609,6 +663,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def static(self, path):
         if path == "/show" or (self.remote_key and path == "/"): rel = "show.html"
+        elif path == "/stage": rel = "stage.html"
         else: rel = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
         if rel.startswith("static/"): rel = rel[7:]
         full = os.path.realpath(os.path.join(STATIC, rel))
@@ -626,10 +681,12 @@ class Handler(BaseHTTPRequestHandler):
     # ---- API ----
     def api(self, method, seg):
         if method == "GET" and seg == ["songs"]: return self.send_json(200, self.list_songs())
+        if seg[:1] == ["access"]: return self.api_access(method, seg[1:])
         if seg[:1] == ["songs"] and len(seg) >= 2:
             d = self.song_dir(seg[1])
             sp = os.path.join(d, "song.json")
             if len(seg) == 2 and method == "GET": return self.send_json(200, read_json(sp))
+            if len(seg) == 3 and seg[2] == "cover" and method == "GET": return self.send_json(200, self.song_cover(seg[1], d, sp))
             if len(seg) == 2 and method == "PUT":
                 song = self.body(); check_song(song)
                 try:  # protect hand-edited sections from being renamed/re-split by a later re-ingest
@@ -677,6 +734,7 @@ class Handler(BaseHTTPRequestHandler):
         if seg == ["open-in-live"] and method == "POST": return self.api_open(self.body())
         if seg[:1] == ["live"] and len(seg) == 2: return self.api_live(method, seg[1])
         if seg[:1] == ["show"] and len(seg) == 2: return self.api_show(method, seg[1])
+        if seg[:1] == ["stage"] and len(seg) == 2: return self.api_stage(method, seg[1])
         raise ApiError(404, f"no route {method} /api/{'/'.join(seg)}")
 
     def list_songs(self):
@@ -694,6 +752,28 @@ class Handler(BaseHTTPRequestHandler):
                             "lineup_names": {k: (v.get("name") if isinstance(v, dict) else None) or k for k, v in lus.items()}})
             except (OSError, ValueError) as e:
                 out.append({"slug": slug, "title": slug, "error": str(e)})
+        return out
+
+    def song_cover(self, slug, d, sp):
+        """What a song card needs for its thumbnail: section ribbon + a coarse mix waveform (None without a mix stem).
+        Cached on the mtimes of song.json and the mix, so the grid is cheap after the first look."""
+        song = read_json(sp)
+        mix = os.path.join(d, song["mix"]) if song.get("mix") else None
+        key = (slug, os.path.getmtime(sp), os.path.getmtime(mix) if mix and os.path.isfile(mix) else 0)
+        with _stage_lock: hit = _cover_cache.get(slug)
+        if hit and hit[0] == key: return hit[1]
+        ts = song.get("time_signature") or [4, 4]
+        bpb = ts[0] * 4 / ts[1]
+        secs = [{"name": x.get("name"), "start": x.get("start"), "end": x.get("end")} for x in song.get("sections", [])]
+        length = song.get("length_beats") or max([x["end"] for x in secs] or [bpb])
+        wave = None
+        try: wave = self._stage_wave(d, song, bpb)
+        except Exception: wave = None   # a bad/odd WAV just means a cover without a waveform
+        if wave and len(wave) > 160:    # thumbnails don't need 4 points a bar: average down to <= 160 bars of height
+            step = -(-len(wave) // 160)
+            wave = [round(sum(wave[i:i + step]) / len(wave[i:i + step]), 3) for i in range(0, len(wave), step)]
+        out = {"sections": secs, "length": length, "wave": wave}
+        with _stage_lock: _cover_cache[slug] = (key, out)
         return out
 
     def api_delete_song(self, slug, d):
@@ -995,7 +1075,7 @@ class Handler(BaseHTTPRequestHandler):
         S = self.show
         sls, sl = self._show_setlist(slug)
         snap = self._snap()
-        live = {k: snap.get(k) for k in ("connected", "busy", "error", "playing", "tempo", "scene", "fired")}
+        live = {k: snap.get(k) for k in ("connected", "busy", "error", "playing", "tempo", "scene", "fired", "offset")}
         st = {"setlists": sls, "setlist": sl, "live": live, "loaded": None, "sections": [], "bpb": 4, "bars_left": None,
               "ended": False, "opening": None, "foreign": None, "scene": None, "fired": None}
         files = (sl or {}).get("_files") or []
@@ -1044,6 +1124,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.remote_key:
             st["remote"] = {"on": S["remote_srv"] is not None, "port": S["remote_port"],
                             "urls": [f"http://{a}:{S['remote_port']}/?k={S['remote_cfg']['key']}" for a in SH.lan_addresses()]
+                            if S["remote_srv"] is not None else [],
+                            "stage_urls": [f"http://{a}:{S['remote_port']}/stage?k={S['remote_cfg']['key']}" for a in SH.lan_addresses()]
                             if S["remote_srv"] is not None else []}
         return st, sl
 
@@ -1118,6 +1200,7 @@ class Handler(BaseHTTPRequestHandler):
     def api_show(self, method, what):
         S = self.show
         if what == "state" and method == "GET":
+            self.need("view", "see the show")
             st, _ = self._show_state(self.query.get("setlist"))
             st.pop("_act", None)
             if st["setlist"]: st["setlist"] = {k: v for k, v in st["setlist"].items() if k != "_files"}
@@ -1130,12 +1213,15 @@ class Handler(BaseHTTPRequestHandler):
             st, _ = self._show_state(body.get("setlist"))
             return self.send_json(200, st["remote"])
         if what == "stop":
+            self.need("transport", "stop the show")
             self._snap_connected(); self._link().stop()
             return self.send_json(200, {"ok": True})
         if what == "open":
+            self.need("song", "change song")
             _, sl = self._show_setlist(body.get("setlist"))
             return self.send_json(200, self._show_open(sl, body.get("i"), bool(body.get("force"))))
         if what in ("fire", "go"):
+            self.need("section" if what == "fire" else "transport", "jump to a section" if what == "fire" else "move the show on")
             st, sl = self._show_state(body.get("setlist"))
             if not st["live"].get("connected"):
                 raise ApiError(409 if st["live"].get("busy") else 503, st["live"].get("error") or "Live is not answering")
@@ -1162,6 +1248,145 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, {**r, "action": "open"})
             return self.send_json(200, {"ok": True, "action": "none", "reason": act[3] if len(act) > 3 else act[1]})
         raise ApiError(404, f"no route {method} /api/show/{what}")
+
+    # ---- Stage Deck (lls.stage): the per-musician screen at /stage ----
+    def _stage_song(self, slug, lineup):
+        """Everything the screen draws for one song (sections, who plays what, per-bar activity, wave, chords, the notes
+        of live MIDI parts). Cached on the files' mtimes; the live position comes separately from /api/show/state."""
+        from lls import show as SH, stage as ST
+        info = self._live_song(slug); song, d = info["song"], info["dir"]
+        lineup = lineup if lineup in (song.get("lineups") or {}) else ("default" if "default" in (song.get("lineups") or {}) else None)
+        band = self._band({})
+        mt = max([os.path.getmtime(os.path.join(d, "song.json")), os.path.getmtime(self.band_path) if os.path.exists(self.band_path) else 0]
+                 + [os.path.getmtime(os.path.join(d, p["midi"])) for p in song["parts"] if p.get("midi") and os.path.exists(os.path.join(d, p["midi"]))])
+        key = (d, lineup, mt)
+        with _stage_lock: hit = _stage_cache.get(key)
+        if hit: return hit
+        people = {q["id"]: q.get("name") or q["id"] for q in band.get("performers", [])}
+        try: plan = self._need_lineup().resolve(song, band, lineup) if lineup else None
+        except Exception: plan = None  # noqa: BLE001 — who-plays-what is a nicety
+        rows, bpb = SH.section_rows(song, plan, people)
+        live_t = ("live-vocal", "live-midi", "live-looped", "live-drums", "live-guitar")
+        read = lambda p: read_json(os.path.join(d, p["midi"])).get("notes", [])
+        act = song_activity(d, song)["parts"]
+        parts, notes = [], {}
+        for p in song["parts"]:
+            per = {}
+            for sc in song["sections"]:
+                r = ((plan or {}).get(p["id"]) or {}).get(sc["id"]) or {}
+                t = r.get("treatment") or p.get("default_treatment")
+                if t in live_t: per[sc["id"]] = {"who": r.get("performer"), "rig": r.get("rig"), "t": t}
+            ins = p.get("instrument") or {}
+            parts.append({"id": p["id"], "name": p["name"], "role": p.get("role_hint") or "", "kind": p.get("kind"),
+                          "instrument": ins.get("preset") or ins.get("name") or ins.get("type") or "",
+                          "live": per, "bars": (act.get(p["id"]) or {}).get("bars")})
+            if p.get("kind") == "midi" and p.get("midi") and any(v["t"] in ("live-midi", "live-looped") for v in per.values()):
+                try: notes[p["id"]] = [[n[0], round(n[1], 3), round(n[2], 3)] for n in read(p)]
+                except (OSError, ValueError): pass
+        chords, csrc = ST.chords_for(song, read)
+        performers = [{"id": q["id"], "name": q.get("name") or q["id"], "roles": q.get("roles") or [],
+                       "rigs": [{k: r.get(k) for k in ("id", "kind", "controller", "midi_channel", "split") if k in r} for q in [q] for r in q.get("rigs", [])]}
+                      for q in band.get("performers", [])]
+        known = {q["id"] for q in performers}   # a lineup can name someone band.json doesn't have (renamed/removed): still show them
+        for p in parts:
+            for v in p["live"].values():
+                if v.get("who") and v["who"] not in known:
+                    known.add(v["who"]); performers.append({"id": v["who"], "name": v["who"] + " (not in band.json)", "roles": [], "rigs": [], "orphan": True})
+        out = {"slug": slug, "title": song["title"], "tempo": song.get("tempo"), "ts": song.get("time_signature") or [4, 4], "bpb": bpb,
+               "length": song.get("length_beats") or max(s["end"] for s in song["sections"]), "lineup": lineup,
+               "sections": [{**r, "start": s["start"], "end": s["end"]} for r, s in zip(rows, song["sections"])],
+               "parts": parts, "notes": notes, "chords": chords, "chord_src": csrc, "wave": self._stage_wave(d, song, bpb),
+               "performers": performers}
+        with _stage_lock:
+            if len(_stage_cache) > 24: _stage_cache.clear()
+            _stage_cache[key] = out
+        return out
+
+    def _stage_wave(self, d, song, bpb):
+        """Loudness of the finished mix, 4 points a bar (0..1), for the song-overview waveform; None without a mix stem."""
+        rel = song.get("mix")
+        path = os.path.join(d, rel) if rel else None
+        if not path or not os.path.isfile(path): return None
+        length = song.get("length_beats") or max(s["end"] for s in song["sections"])
+        nbars = int(-(-length // bpb))
+        lv = _wav_levels(path, song["tempo"], bpb / 4, nbars * 4)
+        if not lv: return None
+        peak = sorted(lv)[int(len(lv) * 0.98)] or max(lv) or 1.0
+        return [round(min(1.0, v / peak), 3) for v in lv]
+
+    def api_stage(self, method, what):
+        from lls import stage as ST
+        path = os.path.join(self.root, "stage.json")
+        if what == "me" and method == "GET":
+            from lls import access as AC
+            perf = next((x for x in (self._band_doc().get("performers") or []) if x.get("id") == self.member), None)
+            return self.send_json(200, {"host": not self.remote_key, "guest": self.member == "guest",
+                                        "who": perf["id"] if perf else None, "name": perf.get("name") if perf else None,
+                                        "role": AC.role_of(perf) if perf else None,
+                                        "perms": sorted(self.perms())})
+        self.need("view", "see the stage screen")
+        if what == "song" and method == "GET":
+            return self.send_json(200, self._stage_song(self.query.get("slug") or "", self.query.get("lineup")))
+        if what == "songs" and method == "GET":
+            return self.send_json(200, [{"slug": x["slug"], "title": x["title"], "lineups": x.get("lineups") or []} for x in self.list_songs()])
+        if what == "layouts":
+            if method == "GET": return self.send_json(200, ST.load_layouts(path))
+            if method == "PUT":
+                self.need("layout", "change layouts")
+                body = self.body()
+                if self.remote_key:   # people who joined by link can only change their own views
+                    try: cur = ST.load_layouts(path)
+                    except Exception: cur = {"schema": 1, "performers": {}}
+                    mine = (body.get("performers") or {}).get(self.member) if isinstance(body, dict) else None
+                    if mine is None: raise ApiError(400, "nothing of yours to save")
+                    cur.setdefault("performers", {})[self.member] = mine
+                    body = cur
+                try: ST.save_layouts(path, body)
+                except ValueError as e: raise ApiError(400, str(e))
+                return self.send_json(200, {"ok": True})
+        if what == "pad" and method == "POST":   # toggle (mute) the Live tracks one part plays on
+            self.need("mute", "mute parts")
+            from lls import live_engine as LE
+            body = self.body()
+            snap = self._snap_connected()
+            info = self._live_song(body.get("slug") or "")
+            lid = body.get("lineup") if body.get("lineup") in info["tracks"] else (next(iter(info["tracks"]), None))
+            by_part = (info["tracks"].get(lid) or ([], {}))[1]
+            names = by_part.get(body.get("part") or "")
+            if names is None: raise ApiError(400, "no such part")
+            idx = [i for i, n in enumerate(snap["tracks"] or []) if n in names]
+            if not idx: raise ApiError(409, "that part has no track in the open set")
+            self._link().set_mute([(i, bool(body.get("mute"))) for i in idx])
+            return self.send_json(200, {"ok": True, "tracks": len(idx)})
+        raise ApiError(404, f"no route {method} /api/stage/{what}")
+
+    # ---- who can join, and what they may do (host only) ----
+    def api_access(self, method, seg):
+        if self.remote_key: raise ApiError(403, "only from the laptop")
+        from lls import access as AC, show as SH
+        band, path, S = self._band_doc(), self.access_path, self.show
+        if method == "GET" and not seg:
+            remote_on = S["remote_srv"] is not None
+            addrs = SH.lan_addresses() if remote_on else []
+            now, out = time.time(), []
+            for p in band.get("performers") or []:
+                st, tok = AC.state(path, p["id"]), AC.token_of(path, p["id"])
+                out.append({"id": p["id"], "name": p.get("name") or p["id"], "roles": p.get("roles") or [], "role": AC.role_of(p),
+                            "can": (p.get("access") or {}).get("can") or {}, "perms": sorted(AC.effective(p)),
+                            "link": st, "urls": [f"http://{a}:{S['remote_port']}{self.JOIN_PREFIX}{tok}" for a in addrs] if tok else [],
+                            "seen": (now - S["seen"][p["id"]]) if p["id"] in S["seen"] else None})
+            return self.send_json(200, {"remote": remote_on, "perms": [{"id": i, "label": l} for i, l in AC.PERMS],
+                                        "roles": {r: sorted(v) for r, v in AC.ROLES.items()}, "people": out})
+        if method == "POST" and len(seg) == 2 and seg[1] == "link":
+            who = seg[0]
+            if who not in [p.get("id") for p in band.get("performers") or []]: raise ApiError(404, "no such performer")
+            act = self.body().get("action")
+            if act in ("create", "rotate"): AC.issue(path, who)
+            elif act == "revoke": AC.revoke(path, who)
+            else: raise ApiError(400, "action must be create, rotate or revoke")
+            S["seen"].pop(who, None)
+            return self.send_json(200, {"ok": True, "link": AC.state(path, who)})
+        raise ApiError(404, f"no route {method} /api/access")
 
     # ---- preview audio ----
     def api_stem(self, d, song, pid):
@@ -1462,7 +1687,7 @@ def make_server(root=".", port=8765, host="127.0.0.1", quiet=False, open_cmd=Non
     or later from the Show page). remote_cfg: {key, on} instead of reading/writing out/show-remote.json (tests)."""
     from lls import show as SH
     cfg_path = None if remote_cfg else os.path.join(os.path.abspath(root), "out", "show-remote.json")
-    show = {"lock": threading.RLock(), "tracker": SH.Tracker(), "setlist": None, "opening": None, "remote_srv": None, "current": None,
+    show = {"lock": threading.RLock(), "tracker": SH.Tracker(), "setlist": None, "opening": None, "remote_srv": None, "current": None, "seen": {},
             "remote_port": SH.REMOTE_PORT if remote_port is None else remote_port, "remote_host": remote_host,
             "remote_cfg": remote_cfg or SH.remote_config(cfg_path), "remote_cfg_path": cfg_path}
     handler = type("LlsHandler", (Handler,), {"root": os.path.abspath(root), "quiet": quiet, "jobs": Jobs(), "show": show,

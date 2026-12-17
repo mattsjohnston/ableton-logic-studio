@@ -28,8 +28,24 @@ const RIG_ICON = { keys: '🎹', drums: '🥁', guitar: '🎸', bass: '🎸', vo
 const SEC_COLORS = ['#ff4fa3', '#b452ff', '#4f7dff', '#27d7ff', '#2ee6c0', '#ffb23d', '#ff8a3d', '#8c7dff'];
 const PLAYBACK_ZONES = [['backing-audio', 'Backing audio'], ['midi-clip', 'MIDI clips'], ['audio-loop', 'Audio loops'], ['click', 'Click'], ['dropped', 'Dropped']];
 const LAPTOP = new Set(['backing-audio', 'audio-loop', 'midi-clip']);   // what the laptop plays (= preview "Lineup backing")
-const VIEW_IDS = ['arrange', 'lineup', 'band', 'setlists', 'import'];
-const SONG_VIEWS = new Set(['arrange', 'lineup', 'band']);
+const VIEW_IDS = ['songs', 'arrange', 'lineup', 'band', 'setlists', 'live', 'import'];
+const SONG_VIEWS = new Set(['arrange', 'lineup']);          // the song editor: takes over the whole window
+const AREA_OF = { songs: 'songs', arrange: 'songs', lineup: 'songs', import: 'songs', setlists: 'shows', band: 'band', live: 'live' };
+
+// Routes: #/songs · #/songs/<slug>[/arrange|lineup] · #/songs/import · #/shows[/<setlist>] · #/band · #/live
+// (old #arrange / #lineup / #band / #setlists links still work)
+function parseRoute(h = location.hash) {
+  const [a, b, c] = h.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  if (!a || a === 'songs') {
+    if (!b) return { view: 'songs' };
+    if (b === 'import') return { view: 'import' };
+    return { view: c === 'lineup' ? 'lineup' : 'arrange', slug: b };
+  }
+  if (a === 'shows' || a === 'setlists') return { view: 'setlists', sl: b || null };
+  if (a === 'arrange' || a === 'lineup') return { view: a, slug: null };
+  if (a === 'band' || a === 'live') return { view: a };
+  return { view: 'songs' };
+}
 // Logic export steps (README "Export from Logic"): shown as a checklist on the Import view.
 const EXPORT_STEPS = [
   ['copy', 'Work on a copy of the project, never the original (the importer also clones it before reading).'],
@@ -46,7 +62,7 @@ const pref = {
 
 const S = {
   songs: [], slug: null, song: null, saved: '', band: null, bandSaved: '', activity: null,
-  lineupId: 'default', view: VIEW_IDS.includes(location.hash.slice(1)) ? location.hash.slice(1) : pref.get('view', 'arrange'), side: pref.get('side', 'checks'),
+  lineupId: 'default', view: parseRoute().view, covers: {}, side: pref.get('side', 'checks'),
   selSec: null, renaming: null, highlight: null, zoom: 0, sel: new Set(), selAnchor: null,
   hist: [], fut: [], issues: [], vState: 'idle', vMsg: '', shellKey: '',
   imp: null,                                                   // Import view state
@@ -58,7 +74,7 @@ const S = {
   live: { st: null, err: '', at: 0, cursor: 0, loop: null, launch: null, opening: false, sig: '', rowSig: '' },
   tlW: 0,
 };
-if (S.view === 'import') S.view = 'arrange';  // the import view needs a mode; open it from the song picker
+if (S.view === 'import') S.view = 'songs';  // the import view needs a mode; open it from the song grid
 
 // ---------------------------------------------------------------- API
 async function api(method, path, body) {
@@ -235,10 +251,59 @@ async function init() {
     [S.songs, S.band] = await Promise.all([api('GET', '/songs'), api('GET', '/band')]);
   } catch (e) { $('#main').innerHTML = `<div class="empty-state"><div class="err-box">${esc(e.message)}</div></div>`; return; }
   S.bandSaved = JSON.stringify(S.band);
-  const want = pref.get('song', null);
-  const slug = S.songs.find((s) => s.slug === want)?.slug || S.songs[0]?.slug;
-  if (slug) await loadSong(slug); else render();
-  if (S.view === 'setlists') loadSetlists();
+  await route();
+}
+
+const hashFor = (v) => ({
+  songs: '#/songs', import: '#/songs/import', band: '#/band', live: '#/live',
+  arrange: `#/songs/${encodeURIComponent(S.slug || '')}/arrange`, lineup: `#/songs/${encodeURIComponent(S.slug || '')}/lineup`,
+  setlists: '#/shows' + (S.slSlug ? '/' + encodeURIComponent(S.slSlug) : ''),
+}[v] || '#/songs');
+
+async function route() {
+  const r = parseRoute();
+  let view = r.view;
+  if (view === 'import' && !S.imp) view = 'songs';
+  if (SONG_VIEWS.has(view)) {
+    const slug = r.slug || S.slug;
+    if (!slug || !S.songs.some((x) => x.slug === slug)) { if (r.slug) toast(`No song “${r.slug}”`, true); view = 'songs'; }
+    else if (slug !== S.slug) {
+      if (S.song && dirty()) {
+        const d = await leaveDialog();
+        if (d === 'cancel') { history.replaceState(null, '', hashFor(S.view)); return; }
+        if (d === 'save') { await save(); if (dirty()) return; }
+      }
+      S.view = view;
+      await loadSong(slug);
+    }
+  }
+  S.view = view; S.renaming = null; S.shellKey = ''; closeMenu();
+  if (SONG_VIEWS.has(view)) pref.set('edview', view);
+  if (view === 'setlists') { if (r.sl) S.slSlug = r.sl; loadSetlists(r.sl || S.slSlug); }
+  if (view === 'live') liveStart(); else liveStop();
+  if (view === 'band') accStart(); else accStop();
+  render();
+  const want = hashFor(view);
+  if (location.hash !== want) history.replaceState(null, '', want);
+}
+
+// Save / Discard / Cancel when leaving a song with unsaved edits
+function leaveDialog() {
+  return new Promise((resolve) => {
+    const d = openDialog(`<form method="dialog"><div class="dlg-h"><b>Unsaved changes</b></div>
+      <div class="dlg-b">“${esc(S.song?.title || 'This song')}” has changes that aren't saved yet.</div>
+      <div class="dlg-f"><button class="btn" value="cancel">Keep editing</button><button class="btn danger" value="discard">Discard</button><button class="btn primary" value="save" autofocus>Save &amp; leave</button></div></form>`, 'small');
+    onDialogDone(d, (v) => resolve(['save', 'discard'].includes(v) ? v : 'cancel'));
+  });
+}
+async function leaveEditor() {
+  if (dirty()) {
+    const d = await leaveDialog();
+    if (d === 'cancel') return;
+    if (d === 'save') { await save(); if (dirty()) return; }
+    else { S.song = normalize(JSON.parse(S.saved)); S.hist = []; S.fut = []; }
+  }
+  setView('songs');
 }
 
 async function refreshSongs() { S.songs = await api('GET', '/songs'); renderTop(); }
@@ -309,26 +374,27 @@ function applyIssueMarkers() {
 function render() { renderTop(); renderMain(); renderSide(); }
 
 function renderTop() {
-  const ss = $('#song-select');
-  ss.innerHTML = (S.song ? '' : '<option value="" selected disabled>No song</option>')
-    + S.songs.map((s) => `<option value="${esc(s.slug)}" ${s.slug === S.slug ? 'selected' : ''}>${esc(s.title)}</option>`).join('')
-    + '<option disabled>──────────</option><option value="__new">+ New song…</option>'
-    + (S.song ? `<option value="__reimport">↻ Re-import / Link stems…</option>` : '')
-    + '<option disabled>──────────</option>'
-    + (S.song ? '<option value="__pkg_export">⇪ Export song package…</option>' : '')
-    + '<option value="__pkg_import">⇩ Import song package…</option>'
-    + (S.song ? '<option disabled>──────────</option><option value="__delete">🗑 Delete song…</option>' : '');
+  const editor = SONG_VIEWS.has(S.view) && !!S.song;
+  $('#nav').hidden = editor; $('#edbar').hidden = !editor;
+  for (const l of $$('.mainnav a')) { const on = l.dataset.area === AREA_OF[S.view]; l.classList.toggle('on', on); if (on) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current'); }
+  $('#ed-title').textContent = S.song?.title || '';
   const ls = $('#lineup-select');
   ls.innerHTML = S.song ? Object.entries(S.song.lineups).map(([id, lu]) =>
     `<option value="${esc(id)}" ${id === S.lineupId ? 'selected' : ''}>${esc(lu.name || id)}</option>`).join('') : '';
   for (const b of $$('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.view === S.view));
   for (const b of $$('.side-tabs button')) b.setAttribute('aria-selected', String(b.dataset.side === S.side));
-  const d = dirty() || bandDirty(), st = $('#save-state');
-  st.textContent = d ? 'Unsaved' : S.song ? 'Saved' : '';
-  st.classList.toggle('dirty', d);
+  const sd = dirty(), bd = bandDirty();
+  for (const id of ['#save-state', '#save-state2']) {
+    const st = $(id), d = id === '#save-state' ? bd : sd;
+    st.textContent = d ? 'Unsaved' : (id === '#save-state2' && S.song ? 'Saved' : '');
+    st.classList.toggle('dirty', d);
+  }
+  const bs = $('#band-save'); bs.hidden = S.view !== 'band'; bs.disabled = !bd;
   $('#undo').disabled = !S.hist.length; $('#redo').disabled = !S.fut.length;
-  $('#save').disabled = !d;
-  document.title = (d ? '• ' : '') + (S.song ? S.song.title + ' — ' : '') + 'Live Band Sets';
+  $('#save').disabled = !(sd || bd);
+  $('#side').hidden = !editor;
+  const lv = S.liveNow; $('#live-led').dataset.state = lv === undefined ? 'unknown' : lv ? 'on' : 'off';
+  document.title = ((sd || bd) ? '• ' : '') + (editor ? S.song.title + ' — ' : '') + 'Live Band Sets';
 }
 
 function renderMain() {
@@ -339,11 +405,11 @@ function renderMain() {
       <button class="btn primary" data-act="new-song">+ New song</button></div>`;
     return;
   }
-  const key = S.view + '|' + S.slug;
+  const key = S.view + '|' + (SONG_VIEWS.has(S.view) ? S.slug : '');
   const focusPart = document.activeElement?.closest?.('[data-part]')?.dataset.part;
   if (S.shellKey !== key) { main.innerHTML = VIEWS[S.view].shell(); S.shellKey = key; }
   VIEWS[S.view].fill();
-  applyIssueMarkers();
+  if (SONG_VIEWS.has(S.view)) applyIssueMarkers();
   if (focusPart && S.view === 'lineup') $(`.card[data-part="${CSS.escape(focusPart)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -1232,8 +1298,8 @@ async function deleteSong() {
     const r = await api('DELETE', `/songs/${encodeURIComponent(slug)}`);
     S.saved = JSON.stringify(S.song);  // nothing left to save
     S.songs = await api('GET', '/songs');
-    if (S.songs.length) await loadSong(S.songs[0].slug);
-    else { S.slug = null; S.song = null; S.saved = ''; pref.set('song', null); render(); }
+    S.slug = null; S.song = null; S.saved = ''; pref.set('song', null);
+    setView('songs'); render();
     toast(`Moved “${title}” to the Trash` + (r.setlists?.length ? `. Still listed in setlist${r.setlists.length > 1 ? 's' : ''}: ${r.setlists.join(', ')}` : ''), !!r.setlists?.length);
   } catch (e) { toast(e.message, true); }
 }
@@ -1315,6 +1381,7 @@ async function openSetlist(slug) {
     S.sl = await api('GET', `/setlists/${slug}`);
     S.sl.songs ||= [];
     S.slSlug = slug; S.slSaved = JSON.stringify(S.sl); pref.set('setlist', slug);
+    if (S.view === 'setlists' && location.hash !== hashFor('setlists')) history.replaceState(null, '', hashFor('setlists'));
     if (S.slJob?.key !== slug) { S.slJob = null; S.slResult = null; }
   } catch (e) { toast(e.message, true); }
   renderMain();
@@ -1448,49 +1515,209 @@ function parseIo(v) {
   if (parts.some((n) => !Number.isInteger(n))) return v;
   return parts.length === 1 ? parts[0] : parts;
 }
+// ---------- Band: one page per person: who they are, what they may do (join link + permissions), and their gear
+const ACC = { data: null, err: '', timer: 0 };
+async function accLoad() {
+  try { ACC.data = await api('GET', '/access'); ACC.err = ''; } catch (e) { ACC.data = null; ACC.err = e.message; }
+  if (S.view === 'band' && !document.activeElement?.closest?.('#band-detail')) VIEWS.band.fill();
+}
+function accStart() { accStop(); const tick = async () => { await accLoad(); ACC.timer = setTimeout(tick, 4000); }; tick(); }
+function accStop() { clearTimeout(ACC.timer); ACC.timer = 0; }
+const bandSel = () => {
+  const ps = S.band?.performers || [];
+  return S.bandSel === '__interface' ? S.bandSel : ps.find((p) => p.id === S.bandSel)?.id || ps[0]?.id || '__interface';
+};
+// what a person may do: the role's preset, then their own on/off overrides (mirrors lls/access.py; the server re-checks everything)
+function permsOf(p) {
+  const roles = ACC.data?.roles || {}, a = p.access || {};
+  const base = new Set(roles[a.role || 'player'] || []), out = new Set(base);
+  for (const [k, v] of Object.entries(a.can || {})) (v ? out.add(k) : out.delete(k));
+  return { out, base };
+}
 VIEWS.band = {
   shell: () => `
-    <div class="toolbar"><b>Band</b><span class="hint">band.json · shared by every song</span><span class="sep"></span>
-      <button class="btn small" data-act="add-perf">+ Performer</button>
-      <span class="spacer" style="flex:1"></span><button class="btn small" data-act="save">Save band</button></div>
-    <div class="band" id="band"></div>`,
+    <div class="page band-page">
+      <div class="band-wrap"><nav class="band-list" id="band-list" aria-label="People"></nav><div class="band-detail" id="band-detail"></div></div>
+    </div>`,
   fill() {
-    const b = S.band, itf = (b.interface ||= {});
-    itf.outputs ||= {}; itf.inputs ||= {};
+    const b = S.band, ps = (b.performers ||= []), sel = bandSel();
+    const link = (id) => ACC.data?.people.find((x) => x.id === id);
+    $('#band-list').innerHTML = `<div class="page-head" style="margin-bottom:10px"><h1>Band</h1></div>`
+      + ps.map((p) => {
+        const l = link(p.id), st = !ACC.data ? '' : l?.seen != null && l.seen < 20 ? '<span class="pill ok">connected</span>' : l?.link === 'active' ? '<span class="pill">invited</span>' : l?.link === 'revoked' ? '<span class="pill warn">revoked</span>' : '<span class="pill warn">no link</span>';
+        return `<button class="band-item ${p.id === sel ? 'on' : ''}" data-act="band-pick" data-id="${esc(p.id)}"><span class="grow"><b>${esc(p.name || p.id)}</b><small>${esc((p.roles || []).join(' · ') || 'no roles yet')}</small></span>${st}</button>`;
+      }).join('')
+      + `<button class="btn" data-act="add-perf" style="margin-top:8px">＋ Add person</button>
+         <button class="band-item ${sel === '__interface' ? 'on' : ''}" data-act="band-pick" data-id="__interface" style="margin-top:14px"><span class="grow"><b>Audio interface</b><small>${esc(b.interface?.name || 'not set')}</small></span></button>`;
+    const d = $('#band-detail');
+    if (sel === '__interface') { d.innerHTML = this.interfaceHtml(); return; }
+    const pi = ps.findIndex((p) => p.id === sel); if (pi < 0) { d.innerHTML = '<div class="empty-state">Add the people in your band.</div>'; return; }
+    d.innerHTML = this.personHtml(ps[pi], pi, link(sel));
+  },
+  interfaceHtml() {
+    const itf = (S.band.interface ||= {}); itf.outputs ||= {}; itf.inputs ||= {};
     const ioRows = (kind) => Object.entries(itf[kind]).map(([k, v]) => `
       <div class="frow"><input class="inp mono" style="width:120px" data-iokey="${kind}" data-key="${esc(k)}" value="${esc(k)}" aria-label="${kind} name">
       <input class="inp mono" style="width:90px" data-ioval="${kind}" data-key="${esc(k)}" value="${esc(ioText(v))}" placeholder="${kind === 'outputs' ? '1,2' : '1'}" aria-label="${kind} channels">
       <button class="btn icon small danger" data-act="del-io" data-io="${kind}" data-key="${esc(k)}" data-tip="Remove" aria-label="Remove">×</button></div>`).join('');
-    const perf = (p, pi) => `
-      <div class="fcard">
-        <h3><input class="inp" style="flex:1;font-weight:600" data-bp="performers.${pi}.name" value="${esc(p.name)}" aria-label="Name">
-          <button class="btn small danger" data-act="del-perf" data-pi="${pi}">Delete</button></h3>
-        <div class="frow">
-          <label class="field">id<input class="inp mono" style="width:130px" data-bp="performers.${pi}.id" data-type="slug" value="${esc(p.id)}"></label>
-          <label class="field" style="flex:1">roles<input class="inp" data-bp="performers.${pi}.roles" data-type="list" value="${esc((p.roles || []).join(', '))}" placeholder="vocal, keys"></label>
-        </div>
-        <table class="rigs"><thead><tr><th>rig id</th><th>kind</th><th>controller</th><th>MIDI port</th><th>ch</th><th>audio in</th><th></th></tr></thead><tbody>
-        ${(p.rigs || []).map((r, ri) => `<tr>
+    return `<div class="page-head"><h1>Audio interface</h1><span class="hint">band.json · shared by every song</span></div>
+      <section class="lcard"><h3>Interface</h3>
+        <div class="frow"><label class="field">name<input class="inp" style="width:240px" data-bp="interface.name" value="${esc(itf.name || '')}"></label></div>
+        <div class="frow" style="align-items:flex-start;gap:28px">
+          <div><div class="lbl" style="margin-bottom:4px">Outputs</div>${ioRows('outputs')}<button class="btn small" data-act="add-io" data-io="outputs">+ Output</button></div>
+          <div><div class="lbl" style="margin-bottom:4px">Inputs</div>${ioRows('inputs')}<button class="btn small" data-act="add-io" data-io="inputs">+ Input</button></div>
+        </div></section>`;
+  },
+  personHtml(p, pi, l) {
+    const { out, base } = permsOf(p), roles = Object.keys(ACC.data?.roles || { viewer: 1, player: 1, conductor: 1 });
+    const permRows = (ACC.data?.perms || []).map((x) => `<div class="lrow"><span class="grow">${esc(x.label)}${out.has(x.id) !== base.has(x.id) ? ' <small class="mut">(custom)</small>' : ''}</span>
+        <button class="tgl ${out.has(x.id) ? 'on' : ''}" role="switch" aria-checked="${out.has(x.id)}" aria-label="${esc(x.label)}" data-act="perm" data-pi="${pi}" data-perm="${esc(x.id)}"></button></div>`).join('')
+      || `<div class="hint">${esc(ACC.err || 'Loading…')}</div>`;
+    let linkHtml = '';
+    if (!ACC.data) linkHtml = '';
+    else if (!ACC.data.remote) linkHtml = `<div class="hint">Phones and iPads can't connect while phone access is off.</div><button class="btn small" data-act="live-remote" data-on="1">Turn phone access on</button>`;
+    else if (l?.link === 'active') linkHtml = (l.urls.length ? l.urls : ['(no network address found)']).map((u) => `<div class="lrow"><span class="mono grow" style="overflow:hidden;text-overflow:ellipsis" title="${esc(u)}">${esc(u)}</span><button class="btn small" data-act="copy" data-text="${esc(u)}">Copy</button></div>`).join('')
+      + `<div class="lrow"><button class="btn small" data-act="link" data-id="${esc(p.id)}" data-do="rotate" data-tip="The old link stops working">New link</button><button class="btn small danger" data-act="link" data-id="${esc(p.id)}" data-do="revoke">Revoke</button>
+         <span class="hint">${l.seen != null && l.seen < 20 ? 'connected now' : l.seen != null ? 'last seen ' + Math.round(l.seen) + 's ago' : 'link not opened yet'}</span></div>`;
+    else linkHtml = `<div class="hint">${l?.link === 'revoked' ? 'This person’s link was revoked.' : 'No join link yet.'} Send it to ${esc(p.name || p.id)} and they join as themselves, with no “who are you” picker.</div><button class="btn primary small" data-act="link" data-id="${esc(p.id)}" data-do="create">Create join link</button>`;
+    const rigs = (p.rigs || []).map((r, ri) => `<tr>
           <td><input class="inp mono" data-bp="performers.${pi}.rigs.${ri}.id" data-type="slug" value="${esc(r.id)}"></td>
           <td><select class="inp" data-bp="performers.${pi}.rigs.${ri}.kind">${RIG_KINDS.map((k) => `<option ${k === r.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></td>
           <td><input class="inp" data-bp="performers.${pi}.rigs.${ri}.controller" data-type="opt" value="${esc(r.controller ?? '')}"></td>
           <td><input class="inp" data-bp="performers.${pi}.rigs.${ri}.midi_port" data-type="null" value="${esc(r.midi_port ?? '')}" placeholder="all ins"></td>
           <td><input class="inp mono" style="width:44px" data-bp="performers.${pi}.rigs.${ri}.midi_channel" data-type="ch" value="${esc(r.midi_channel ?? '')}" placeholder="all"></td>
           <td><input class="inp mono" style="width:56px" data-bp="performers.${pi}.rigs.${ri}.audio_input" data-type="io" value="${esc(ioText(r.audio_input))}" placeholder="—"></td>
-          <td><button class="btn icon small danger" data-act="del-rig" data-pi="${pi}" data-ri="${ri}" data-tip="Remove rig" aria-label="Remove rig">×</button></td></tr>`).join('')}
-        </tbody></table>
-        <div><button class="btn small" data-act="add-rig" data-pi="${pi}">+ Rig</button></div>
+          <td><button class="btn icon small danger" data-act="del-rig" data-pi="${pi}" data-ri="${ri}" data-tip="Remove rig" aria-label="Remove rig">×</button></td></tr>`).join('');
+    return `
+      <div class="page-head"><input class="inp name-inp" data-bp="performers.${pi}.name" value="${esc(p.name)}" aria-label="Name">
+        <label class="field inline">roles<input class="inp" style="width:220px" data-bp="performers.${pi}.roles" data-type="list" value="${esc((p.roles || []).join(', '))}" placeholder="vocal, keys"></label>
+        <label class="field inline">id<input class="inp mono" style="width:130px" data-bp="performers.${pi}.id" data-type="slug" value="${esc(p.id)}"></label>
+        <span class="spacer" style="flex:1"></span><button class="btn small danger" data-act="del-perf" data-pi="${pi}">Delete person</button></div>
+      <div class="band-cols">
+        <section class="lcard"><h3>Access</h3>
+          <div class="lrow"><span class="grow">Role</span><select class="inp" data-role="${pi}" aria-label="Role">${roles.map((r) => `<option ${r === (p.access?.role || 'player') ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+          ${permRows}
+          <h3 style="margin-top:12px">Join link</h3>${linkHtml}
+          <div class="hint">Permissions are enforced by the app, not just hidden. The Mac running the app can always do everything. Save band to apply changes.</div></section>
+        <section class="lcard"><h3>Gear</h3>
+          <table class="rigs"><thead><tr><th>rig id</th><th>kind</th><th>controller</th><th>MIDI port</th><th>ch</th><th>audio in</th><th></th></tr></thead><tbody>${rigs}</tbody></table>
+          <div><button class="btn small" data-act="add-rig" data-pi="${pi}">+ Rig</button></div>
+          <div class="hint">Zones for splitting a keyboard and each person’s sound palette are the next step.</div></section>
       </div>`;
-    $('#band').innerHTML = `
-      <div class="fcard" style="max-width:720px">
-        <h3>Audio interface</h3>
-        <div class="frow"><label class="field">name<input class="inp" style="width:220px" data-bp="interface.name" value="${esc(itf.name || '')}"></label></div>
-        <div class="frow" style="align-items:flex-start;gap:24px">
-          <div><div class="lbl" style="margin-bottom:4px">Outputs</div>${ioRows('outputs')}<button class="btn small" data-act="add-io" data-io="outputs">+ Output</button></div>
-          <div><div class="lbl" style="margin-bottom:4px">Inputs</div>${ioRows('inputs')}<button class="btn small" data-act="add-io" data-io="inputs">+ Input</button></div>
-        </div>
-      </div>
-      <div class="band-grid">${(b.performers || []).map(perf).join('')}</div>`;
+  },
+};
+
+// ---------- Songs: a grid of thumbnail cards. A card opens the song in the editor, which takes over the window.
+const coverSvg = (c) => {
+  const len = c.length || 1, W = 280, H = 96;
+  const wave = c.wave && c.wave.length ? c.wave : null;
+  let bars = '';
+  if (wave) {
+    const n = wave.length, bw = W / n;
+    bars = wave.map((v, i) => { const h = Math.max(2, v * 44); return `<rect x="${(i * bw + bw * .18).toFixed(1)}" y="${(34 - h / 2 + 8).toFixed(1)}" width="${(bw * .64).toFixed(1)}" height="${h.toFixed(1)}" rx="${(bw * .3).toFixed(1)}"/>`; }).join('');
+  }
+  const ribbon = (c.sections || []).map((x, i) => {
+    const x0 = (x.start / len) * W, w = Math.max(1, ((x.end - x.start) / len) * W - 1.5);
+    return `<rect x="${x0.toFixed(1)}" y="72" width="${w.toFixed(1)}" height="14" rx="3" fill="${SEC_COLORS[i % SEC_COLORS.length]}" opacity=".85"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><g class="wv">${bars}</g>${ribbon}</svg>`;
+};
+function loadCover(slug) {
+  if (S.covers[slug]) return;
+  S.covers[slug] = 'loading';
+  api('GET', `/songs/${encodeURIComponent(slug)}/cover`).then((c) => { S.covers[slug] = c; })
+    .catch(() => { S.covers[slug] = { sections: [], length: 1, wave: null }; })
+    .then(() => { const el = $(`.cover[data-cover="${CSS.escape(slug)}"]`); if (el) el.innerHTML = coverSvg(S.covers[slug]); });
+}
+VIEWS.songs = {
+  shell: () => `
+    <div class="page lib">
+      <div class="page-head"><h1>Songs</h1>
+        <input id="lib-q" class="inp lib-q" type="search" placeholder="Search songs" aria-label="Search songs" value="${esc(S.libQ || '')}">
+        <span class="spacer" style="flex:1"></span>
+        <button class="btn" data-act="pkg-import" data-tip="Open a .llsong package a bandmate sent you">Open package…</button>
+        <button class="btn primary" data-act="new-song">＋ New song</button></div>
+      <div class="song-grid" id="song-grid"></div>
+    </div>`,
+  fill() {
+    const q = (S.libQ || '').trim().toLowerCase();
+    const list = S.songs.filter((x) => !q || (x.title || x.slug).toLowerCase().includes(q));
+    const card = (x) => {
+      const nl = (x.lineups || []).length;
+      const c = S.covers[x.slug];
+      if (!c) loadCover(x.slug);
+      return `<article class="song-card" tabindex="0" role="button" data-act="song-open" data-slug="${esc(x.slug)}" aria-label="Open ${esc(x.title)}">
+        <div class="cover" data-cover="${esc(x.slug)}">${c && c !== 'loading' ? coverSvg(c) : ''}</div>
+        <div class="song-meta"><b>${esc(x.title)}</b>
+          <span class="mono">${x.error ? '⚠ ' + esc(x.error) : `${x.tempo ? Math.round(x.tempo) + ' bpm · ' : ''}${x.sections} sections · ${x.parts} parts · ${nl} lineup${nl === 1 ? '' : 's'}`}</span></div>
+        <button class="btn icon small song-more" data-act="song-menu" data-slug="${esc(x.slug)}" aria-label="Song actions" data-tip="Song actions">⋯</button></article>`;
+    };
+    $('#song-grid').innerHTML = list.map(card).join('')
+      + `<button class="song-card song-new" data-act="new-song"><span class="plus">＋</span><b>Import from Logic</b><span class="mono">or open a .llsong package</span></button>`
+      + (q && !list.length ? '<div class="panel-note">No songs match.</div>' : '');
+  },
+};
+function openSongCard(slug) {
+  const v = pref.get('edview', 'arrange');
+  location.hash = `#/songs/${encodeURIComponent(slug)}/${v === 'lineup' ? 'lineup' : 'arrange'}`;
+}
+async function withSong(slug, fn) {
+  if (slug !== S.slug) {
+    if (S.song && dirty()) {
+      const d = await leaveDialog();
+      if (d === 'cancel') return;
+      if (d === 'save') { await save(); if (dirty()) return; }
+    }
+    await loadSong(slug);
+  }
+  fn();
+}
+function songCardMenu(el, slug) {
+  menuAt(el, [
+    { label: 'Open', action: () => openSongCard(slug) },
+    '-',
+    { label: 'Re-import / link stems…', action: () => withSong(slug, () => openImport('re')) },
+    { label: 'Export song package…', action: () => withSong(slug, exportPackage) },
+    '-',
+    { label: 'Delete song…', action: () => withSong(slug, deleteSong) },
+  ]);
+}
+
+// ---------- Live: is Live healthy, where the stage links are, who is connected
+const LP = { st: null, show: null, err: '', timer: 0 };
+function liveStart() { liveStop(); const tick = async () => { await livePoll(); LP.timer = setTimeout(tick, document.hidden ? 5000 : 2500); }; tick(); }
+function liveStop() { clearTimeout(LP.timer); LP.timer = 0; }
+async function livePoll() {
+  try { LP.st = await api('GET', '/live/status'); LP.err = ''; } catch (e) { LP.st = null; LP.err = e.message; }
+  try { LP.show = await api('GET', '/show/state'); } catch { LP.show = null; }
+  S.liveNow = !!LP.st?.connected; renderTop();
+  if (S.view === 'live') VIEWS.live.fill();
+}
+async function liveRemote(on) {
+  try { await api('POST', '/show/remote', { on }); await livePoll(); toast(on ? 'Phones and iPads can join' : 'Phone access turned off'); } catch (e) { toast(e.message, true); }
+}
+VIEWS.live = {
+  shell: () => `<div class="page live-page"><div class="page-head"><h1>Live</h1><span class="hint">Ableton Live is the engine: this page is its health check and the doors into the show.</span></div><div class="live-grid" id="live-grid"></div></div>`,
+  fill() {
+    const g = $('#live-grid'); if (!g) return;
+    const st = LP.st, sh = LP.show, r = sh?.remote;
+    const row = (chip, text, extra = '') => `<div class="lrow">${chip}<span class="grow">${text}</span>${extra}</div>`;
+    const ok = (t) => `<span class="pill ok">${esc(t)}</span>`, no = (t, c = 'warn') => `<span class="pill ${c}">${esc(t)}</span>`;
+    const live = st?.connected
+      ? row(ok('connected'), `AbletonOSC responding · ${Math.round(st.tempo || 0)} bpm${st.playing ? ' · playing' : ''}`)
+        + row(st.loaded ? ok('set open') : no('no set'), st.loaded ? esc(st.loaded.title || st.loaded.name || 'A Live set is open') : 'Open a set from the Songs or Shows page', '')
+      : row(no(LP.err ? 'error' : 'not connected', 'err'), LP.err ? esc(LP.err) : 'Open Ableton Live and enable the AbletonOSC control surface (Settings → Link, Tempo &amp; MIDI).');
+    const urls = r?.stage_urls || [];
+    const links = r
+      ? (r.on ? urls.map((u) => `<div class="lrow"><span class="mono grow" style="overflow:hidden;text-overflow:ellipsis" title="${esc(u)}">${esc(u)}</span><button class="btn small" data-act="copy" data-text="${esc(u)}">Copy</button></div>`).join('')
+              + `<div class="hint">Anyone with this link can open the stage screen. Works over Tailscale and the stage Wi-Fi.</div>` : `<div class="hint">Phone and iPad access is off.</div>`)
+        + `<div class="lrow"><button class="btn small" data-act="live-remote" data-on="${r.on ? 0 : 1}">${r.on ? 'Turn phone access off' : 'Turn phone access on'}</button></div>`
+      : '<div class="hint">Loading…</div>';
+    g.innerHTML = `
+      <section class="lcard"><h3>Ableton Live</h3>${live}</section>
+      <section class="lcard"><h3>Stage screens</h3>
+        <div class="lrow"><a class="btn primary" href="/stage" target="lls-stage">Open the stage deck ↗</a><a class="btn" href="/show" target="lls-show">Open Show page ↗</a></div>
+        ${links}</section>`;
   },
 };
 
@@ -1773,7 +2000,7 @@ function onAct(act, el, ev) {
     case 'save': save(); break;
     case 'close-dlg': closeDialog(); break;
     case 'open-live': openInLive(); break;
-    case 'add-perf': bandEdit(() => S.band.performers.push({ id: `player-${S.band.performers.length + 1}`, name: 'New player', roles: [], rigs: [] })); break;
+    case 'add-perf': bandEdit(() => { const id = `player-${S.band.performers.length + 1}`; S.band.performers.push({ id, name: 'New player', roles: [], rigs: [] }); S.bandSel = id; }); break;
     case 'del-perf': bandEdit(() => S.band.performers.splice(+el.dataset.pi, 1)); break;
     case 'add-rig': bandEdit(() => { const p = S.band.performers[+el.dataset.pi]; (p.rigs ||= []).push({ id: `${p.id}-rig-${p.rigs.length + 1}`, kind: 'keys', controller: '', midi_port: null, midi_channel: null }); }); break;
     case 'del-rig': bandEdit(() => S.band.performers[+el.dataset.pi].rigs.splice(+el.dataset.ri, 1)); break;
@@ -1804,8 +2031,21 @@ function onAct(act, el, ev) {
     case 'reimport': openImport('re'); break;
     case 'pick': pickPath(el.dataset.kind); break;
     case 'imp-go': startImport(); break;
-    case 'imp-back': setView('arrange'); break;
+    case 'imp-back': setView(S.song ? 'arrange' : 'songs'); break;
     case 'imp-open': loadSong(el.dataset.slug).then(() => setView('arrange')); break;
+    case 'band-pick': S.bandSel = el.dataset.id; VIEWS.band.fill(); break;
+    case 'perm': bandEdit(() => {
+      const p = S.band.performers[+el.dataset.pi], { out, base } = permsOf(p), k = el.dataset.perm, v = !out.has(k);
+      const a = (p.access ||= { role: 'player' }); a.role ||= 'player';
+      const can = (a.can ||= {}); if (v === base.has(k)) delete can[k]; else can[k] = v;
+      if (!Object.keys(can).length) delete a.can;
+    }); break;
+    case 'link': api('POST', `/access/${encodeURIComponent(el.dataset.id)}/link`, { action: el.dataset.do }).then(accLoad).catch((e) => toast(e.message, true)); break;
+    case 'song-open': openSongCard(el.dataset.slug); break;
+    case 'song-menu': songCardMenu(el, el.dataset.slug); break;
+    case 'pkg-import': importPackage(); break;
+    case 'live-remote': liveRemote(el.dataset.on === '1'); break;
+    case 'copy': navigator.clipboard?.writeText(el.dataset.text).then(() => toast('Copied'), () => toast('Select and copy it by hand', true)); break;
     // setlists
     case 'sl-new': newSetlist(); break;
     case 'sl-open': if (el.dataset.slug !== S.slSlug) openSetlist(el.dataset.slug); break;
@@ -2022,6 +2262,7 @@ function wire() {
   main.addEventListener('change', (ev) => {
     const t = ev.target;
     if (t.dataset.iokey || t.dataset.ioval) onIoChange(t);
+    else if (t.dataset.role !== undefined) bandEdit(() => { const p = S.band.performers[+t.dataset.role]; (p.access ||= {}).role = t.value; });
     else if (t.dataset.bp && t.tagName === 'SELECT') onBandInput(t);
     else if (t.dataset.check) { S.imp.checks[t.dataset.check] = t.checked; pref.set('exportChecks', S.imp.checks); renderMain(); }
     else if (t.dataset.sec) {
@@ -2114,6 +2355,7 @@ function wire() {
   $('#side-body').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset.ipart !== undefined) ev.target.click(); });
   for (const b of $$('.side-tabs button')) b.addEventListener('click', () => { S.side = b.dataset.side; pref.set('side', S.side); renderTop(); renderSide(); });
 
+  main.addEventListener('input', (ev) => { if (ev.target.id === 'lib-q') { S.libQ = ev.target.value; VIEWS.songs.fill(); } });
   // top bar
   for (const b of $$('.tabs button')) b.addEventListener('click', () => setView(b.dataset.view));
   $('#song-select').addEventListener('change', async (ev) => {
@@ -2123,10 +2365,12 @@ function wire() {
     if (v === '__pkg_export' || v === '__pkg_import') { ev.target.value = S.slug || ''; (v === '__pkg_export' ? exportPackage : importPackage)(); return; }
     if (dirty() && !(await confirmDialog('Unsaved changes', `Discard unsaved changes to “${S.song.title}”?`, 'Discard'))) { ev.target.value = S.slug; return; }
     await loadSong(v);
-    if (!SONG_VIEWS.has(S.view) && S.view !== 'setlists') setView('arrange');
   });
   $('#lineup-select').addEventListener('change', (ev) => selectLineup(ev.target.value));
   $('#lineup-menu').addEventListener('click', (ev) => lineupMenu(ev.currentTarget));
+  $('#ed-back').addEventListener('click', leaveEditor);
+  $('#band-save').addEventListener('click', save);
+  addEventListener('hashchange', () => route());
   $('#undo').addEventListener('click', undo);
   $('#redo').addEventListener('click', redo);
   $('#save').addEventListener('click', save);
@@ -2172,10 +2416,8 @@ function cardClick(card, ev) {
 
 function setView(v) {
   if (v === 'import' && !S.imp) { openImport(S.song ? 're' : 'new'); return; }
-  S.view = v; if (v !== 'import') pref.set('view', v); S.renaming = null; closeMenu();
-  history.replaceState(null, '', '#' + v);
-  render();
-  if (v === 'setlists') loadSetlists();
+  const h = hashFor(v);
+  if (location.hash !== h) location.hash = h; else route();   // hashchange runs route()
 }
 
 function applyTheme(t) { document.documentElement.dataset.theme = t; pref.set('theme', t); }
@@ -2238,7 +2480,7 @@ function onKey(ev) {
   const typing = ev.target.closest?.('input, textarea, select, [contenteditable]');
   if (mod && ev.key.toLowerCase() === 'z' && !typing) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
   if (typing || mod || ev.ctrlKey || ev.metaKey) return;
-  if (['1', '2', '3', '4'].includes(ev.key) && !ev.target.closest?.('.card')) { setView(['arrange', 'lineup', 'band', 'setlists'][+ev.key - 1]); return; }
+  if (['1', '2'].includes(ev.key) && SONG_VIEWS.has(S.view) && !ev.target.closest?.('.card')) { setView(['arrange', 'lineup'][+ev.key - 1]); return; }
   if (ev.key === '?') { showHelp(); return; }
   if (!S.song) return;
   const card = ev.target.closest?.('.card');
@@ -2273,6 +2515,12 @@ function onKey(ev) {
   else if (k === 'l') tpLoop(S.selSec);
 }
 
+// the Live light in the top bar: a slow check everywhere (the Live page polls faster itself)
+setInterval(async () => {
+  if (document.hidden || S.view === 'live' || isLive()) return;
+  try { S.liveNow = !!(await api('GET', '/live/status')).connected; } catch { S.liveNow = false; }
+  renderTop();
+}, 5000);
 window.lls = { S, PV, get TIP() { return TIP; } };  // console debugging handle
 wire();
 init().then(() => lvSchedule(0));

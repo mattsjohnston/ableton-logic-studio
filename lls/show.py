@@ -111,4 +111,10 @@ def lan_addresses():
         if not ip.startswith("127."): out.append(ip)
     except OSError:
         pass
+    for exe in ("tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"):   # reachable from anywhere on the tailnet
+        try:
+            t = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=2).stdout.split()
+            if t: out.append(t[0]); break
+        except (OSError, subprocess.SubprocessError):
+            continue
     return out

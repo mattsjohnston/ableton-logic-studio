@@ -160,6 +160,7 @@ async function phonesBox() {
   const d = $('#dlg');
   const body = r.on
     ? `<p>On a phone or iPad on the <b>same Wi-Fi</b>, open:</p>${r.urls.map((u) => `<code>${esc(u)}</code>`).join('') || '<p>No network address found: is Wi-Fi on?</p>'}
+       <p><b>Stage Deck</b> (each musician’s own screen):</p>${(r.stage_urls || []).map((u) => `<code>${esc(u)}</code>`).join('')}
        <p>The link includes this Mac’s key, so only people you give it to can control the show. The first time, macOS may ask whether Python can accept incoming connections: click Allow.</p>`
     : `<p>Let phones and iPads on the same Wi-Fi open this page. They can only see and control the show: no editing, nothing else on this Mac.</p>`;
   d.innerHTML = `<h3>Phones &amp; iPads</h3>${body}<div class="btns">${r.on ? '<button data-v="off">Turn off</button>' : ''}<button data-v="close">Close</button>${r.on ? '' : '<button class="pri" data-v="on">Turn on</button>'}</div>`;

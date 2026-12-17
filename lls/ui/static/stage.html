@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#151517">
+<title>Stage Deck</title>
+<link rel="stylesheet" href="/static/stage.css">
+</head>
+<body>
+<div id="app" class="chassis">
+  <header id="bar" class="bar"></header>
+  <div id="editbar" class="editbar" hidden></div>
+  <main id="screen" class="screen">
+    <div id="gridwrap" class="gridwrap"><div id="grid" class="grid"></div></div>
+    <div id="tray" class="tray" hidden></div>
+    <div id="mode" class="mode" hidden></div>
+    <div id="status" class="status"></div>
+    <span id="conn" class="conn" title="Live connection"></span>
+    <div id="flash" class="flash"></div>
+    <div id="count" class="count"></div>
+    <div class="sheen"></div>
+  </main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script type="module" src="/static/stage.js"></script>
+</body>
+</html>

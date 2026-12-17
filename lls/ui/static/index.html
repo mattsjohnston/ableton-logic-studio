@@ -8,31 +8,42 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff4fa3'/%3E%3Cstop offset='1' stop-color='%237a5cff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='14' r='11' fill='url(%23g)'/%3E%3Cpath d='M3 22h26M5 25h22M8 28h16' stroke='%2312101c' stroke-width='2'/%3E%3C/svg%3E">
 </head>
 <body>
-<header class="top">
-  <div class="brand" data-tip="Logic → Live band sets&#10;Builds Ableton Live sets for a band from Logic projects" data-tip-pos="below"><span class="sun"></span><b>LLS</b><span class="brand-sub">band sets</span></div>
-  <select id="song-select" class="sel" aria-label="Song"></select>
+<header class="top" id="nav">
+  <div class="brand" data-tip="Logic → Live band sets&#10;Builds Ableton Live sets for a band from Logic projects" data-tip-pos="below"><span class="sun"></span><b>LLS</b></div>
+  <nav class="mainnav" aria-label="Main">
+    <a href="#/songs" data-area="songs">Songs</a>
+    <a href="#/shows" data-area="shows">Shows</a>
+    <a href="#/band" data-area="band">Band</a>
+    <a href="#/live" data-area="live">Live</a>
+  </nav>
+  <div class="spacer"></div>
+  <span id="live-led" class="live-led" data-tip="Ableton Live connection" data-tip-pos="below"><i></i><span>Live</span></span>
+  <span id="save-state" class="save-state"></span>
+  <button id="band-save" class="btn" hidden data-tip="Save band.json" data-tip-pos="below">Save band</button>
+  <button id="theme" class="btn icon" data-tip="Light / dark theme" data-tip-pos="below" aria-label="Toggle theme">◐</button>
+  <button id="help" class="btn icon" data-tip="How it works + shortcuts" data-tip-key="?" data-tip-pos="below" aria-label="How it works">?</button>
+</header>
+<header class="top editor-bar" id="edbar" hidden>
+  <button id="ed-back" class="btn" data-tip="Back to your songs" data-tip-pos="below">← Songs</button>
+  <b id="ed-title" class="ed-title"></b>
   <nav class="tabs" role="tablist">
     <button role="tab" data-view="arrange" data-tip="Arrange&#10;Sections, treatments per part, preview playback" data-tip-key="1" data-tip-pos="below">Arrange<kbd>1</kbd></button>
-    <button role="tab" data-view="lineup" data-tip="Lineup board&#10;Who plays which part live; the rest comes from the laptop" data-tip-key="2" data-tip-pos="below">Lineup<kbd>2</kbd></button>
-    <button role="tab" data-view="band" data-tip="Band&#10;Performers, their rigs and the audio interface (band.json)" data-tip-key="3" data-tip-pos="below">Band<kbd>3</kbd></button>
-    <button role="tab" data-view="setlists" data-tip="Setlists&#10;Order songs and build the whole show" data-tip-key="4" data-tip-pos="below">Setlists<kbd>4</kbd></button>
+    <button role="tab" data-view="lineup" data-tip="Lineups&#10;Who plays which part live; the rest comes from the laptop" data-tip-key="2" data-tip-pos="below">Lineups<kbd>2</kbd></button>
   </nav>
+  <div class="spacer"></div>
   <div class="lineup-picker">
     <span class="lbl">Lineup</span>
     <select id="lineup-select" class="sel" aria-label="Lineup"></select>
     <button id="lineup-menu" class="btn icon" data-tip="Lineup actions&#10;New, duplicate, rename, delete, suggest" data-tip-pos="below" aria-label="Lineup actions">⋯</button>
   </div>
-  <div class="spacer"></div>
-  <span id="save-state" class="save-state"></span>
+  <select id="song-select" hidden aria-hidden="true"></select>
+  <span id="save-state2" class="save-state"></span>
   <button id="undo" class="btn icon" data-tip="Undo" data-tip-key="⌘Z" data-tip-pos="below" aria-label="Undo">↺</button>
   <button id="redo" class="btn icon" data-tip="Redo" data-tip-key="⇧⌘Z" data-tip-pos="below" aria-label="Redo">↻</button>
   <button id="save" class="btn" data-tip="Save&#10;Writes song.json (keeps song.json.bak) and band.json" data-tip-key="⌘S" data-tip-pos="below">Save</button>
   <button id="build" class="btn primary" data-tip="Build Live set&#10;Saves, then generates the .als for the current lineup" data-tip-key="⌘B" data-tip-pos="below">Build</button>
-  <a class="btn" href="/show" target="lls-show" data-tip="Show mode&#10;The gig page: setlist, where you are, big Go button. Phones and iPads can open it too" data-tip-pos="below">Show</a>
-  <button id="theme" class="btn icon" data-tip="Light / dark theme" data-tip-pos="below" aria-label="Toggle theme">◐</button>
-  <button id="help" class="btn icon" data-tip="How it works + shortcuts" data-tip-key="?" data-tip-pos="below" aria-label="How it works">?</button>
 </header>
-<div class="body">
+<div class="body" id="body">
   <main id="main" tabindex="-1"></main>
   <aside id="side">
     <div class="side-tabs">
