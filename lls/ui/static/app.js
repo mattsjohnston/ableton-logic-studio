@@ -2314,7 +2314,9 @@ function onAct(act, el, ev) {
     case 'group': S.group = el.dataset.g; pref.set('arr.group', S.group);
       for (const b of $$('[data-act=group]')) b.setAttribute('aria-pressed', String(b.dataset.g === S.group));
       renderMain(); break;
-    case 'tray': S.tray = !S.tray; pref.set('arr.tray', S.tray); renderMain(); break;
+    case 'tray': S.tray = !S.tray; pref.set('arr.tray', S.tray);
+      $('#tray')?.toggleAttribute('hidden', !S.tray); el.setAttribute('aria-pressed', String(S.tray));
+      VIEWS.arrange.fill(); break;                  // the toolbar is built once, so repaint the tray and the button here; the timeline resizes under it
     case 'whomenu': { const p = partById(pid); menuAt(el, whoItems(p)); break; }
     case 'lv-open': lvOpen(); break;
     case 'pv-mode': S.pv.mode = el.dataset.mode; pref.set('pv.mode', S.pv.mode); if (PV.playing) pvPlay(PV.pos()); renderMain(); break;
