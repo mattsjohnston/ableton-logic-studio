@@ -824,3 +824,6 @@ html[data-theme="dark"] .body { background: transparent; }
 .mtype.col .mt-body > :not(.mt-over):not(.mt-mini) { display: none; }
 .mtype.col .mt-mini { display: block; }
 .mtype.col .mt-over { height: 10px; }
+
+.mt-over, .mt-over i { cursor: ew-resize; }
+.mt-over { touch-action: none; }

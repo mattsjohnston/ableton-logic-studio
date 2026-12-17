@@ -619,7 +619,7 @@ function mtBuild() {
   d.innerHTML = `
     <div class="mt-bar"><button class="mt-btn" data-mt="close" aria-label="Close musical typing" data-tip="Close&#10;⌘K">✕</button><b><span class="long">Musical Typing</span><span class="short" id="mt-ttl"></span></b><button class="mt-btn" data-mt="collapse" aria-label="Collapse" data-tip="Collapse / expand">▾</button></div>
     <div class="mt-body">
-      <div class="mt-over" id="mt-over" data-tip="Where the keys are&#10;Z / X move the whole keyboard an octave"><i id="mt-win"></i></div>
+      <div class="mt-over" id="mt-over" data-tip="Where the keys are&#10;Drag to slide the keyboard up or down (snaps to octaves) · or Z / X"><i id="mt-win"></i></div>
       <div class="mt-mini" style="width:${MT_WHITE.length * MW}px">${miniW}${miniB}</div>
       <div class="mt-snd"><span class="mt-l">Sound</span>
         <div class="seg" role="group" aria-label="Sound"><button data-mt="snd-browser" aria-pressed="true" data-tip="Browser synth&#10;A simple built-in sound, works anywhere">Browser</button><button data-mt="snd-live" aria-pressed="false" data-tip="Live&#10;Plays the selected part's real instrument in Ableton Live (the set must be open in Live)">Live</button></div>
@@ -644,6 +644,16 @@ function mtBuild() {
         const w = MT.el.getBoundingClientRect().width;
         MT.pos = [Math.max(0, r0.right - w), r0.top]; pref.set('mt.pos', MT.pos); mtPlace();
       }
+      return;
+    }
+    const over = ev.target.closest('.mt-over');
+    if (over) {                                                 // slide the keyboard's range along the strip; it snaps to whole octaves
+      ev.preventDefault();
+      const at = (e) => { const r = over.getBoundingClientRect(); return clamp(Math.round((((e.clientX - r.left) / r.width) * 128 - 9) / 12) * 12, 0, 108); };
+      mtSetBase(at(ev));
+      const move = (e) => mtSetBase(at(e));
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+      addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
       return;
     }
     const key = ev.target.closest('[data-k]');
@@ -680,6 +690,12 @@ function mtBuild() {
     }
   });
   addEventListener('resize', mtPlace);
+}
+function mtSetBase(b) {
+  if (b === MT.base) return;
+  PV.liveAllOff(); if (MT.live) mtSend({ action: 'cc', controller: 123, value: 0 });       // held notes would change pitch under your fingers
+  MT.keys.clear(); for (const e of $$('#mtype .on')) e.classList.remove('on');
+  MT.base = b; mtPaint();
 }
 function mtPlace() {
   const d = MT.el; if (!d) return;
