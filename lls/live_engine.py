@@ -204,6 +204,17 @@ class LiveLink:
         with self.lock:
             c = self._c()
             self.typing_stop()
+            for attempt in range(4):                       # a port created a moment ago takes a few seconds to show up in Live
+                if attempt: time.sleep(1.0)
+                r = self._typing_try(c, indexes)
+                if r is not True: break                    # aimed (an index) or no MIDI track at all (False): no point waiting
+            if r is True: raise LookupError(self.TYPING_PORT)
+            if r is False: raise ValueError("not a MIDI track")
+            return r
+
+    def _typing_try(self, c, indexes):
+        """One pass: aim at the first MIDI track that lists the port. Returns its index, True (MIDI tracks but no port yet), or False (no MIDI track)."""
+        if True:
             seen_midi = False
             for i in indexes:
                 types = c.query("/live/track/get/available_input_routing_types", int(i), timeout=2.0)
@@ -220,7 +231,7 @@ class LiveLink:
                 c.send("/live/track/set/arm", int(i), 1)
                 c.send("/live/track/set/current_monitoring_state", int(i), 0)       # In
                 return int(i)
-            raise LookupError(self.TYPING_PORT) if seen_midi else ValueError("not a MIDI track")
+            return seen_midi
 
     def typing_stop(self):
         """Put the track back the way it was (input, arm, monitoring)."""
@@ -229,7 +240,7 @@ class LiveLink:
             if not t: return None
             c, i = self._c(), t["track"]
             if t["type"] is not None:
-                c.send("/live/track/set/input_routing_type", i, str(t["type"]))
+                c.send("/live/track/set/input_routing_type", i, str(t["type"]) or "All Ins")   # '' = its port isn't plugged in right now
                 time.sleep(0.12)
                 if t["chan"] is not None: c.send("/live/track/set/input_routing_channel", i, str(t["chan"]))
             if t["mon"] is not None: c.send("/live/track/set/current_monitoring_state", i, int(t["mon"]))
