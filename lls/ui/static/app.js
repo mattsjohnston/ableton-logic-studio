@@ -281,7 +281,7 @@ async function route() {
   if (SONG_VIEWS.has(view)) pref.set('edview', view);
   if (view === 'setlists') { if (r.sl) S.slSlug = r.sl; loadSetlists(r.sl || S.slSlug); }
   if (view === 'live') liveStart(); else liveStop();
-  if (view === 'band') accStart(); else accStop();
+  if (view === 'band' || view === 'setlists') accStart(); else accStop();
   render();
   const want = hashFor(view);
   if (location.hash !== want) history.replaceState(null, '', want);
@@ -1483,8 +1483,10 @@ VIEWS.setlists = {
       <div class="sl-rows" id="sl-rows">${rows || '<div class="panel-note">No songs yet: add one below.</div>'}</div>
       <div class="frow"><select class="inp" id="sl-add" aria-label="Add song"><option value="">+ Add song…</option>${avail.map((s) => `<option value="${esc(s.slug)}">${esc(s.title)}</option>`).join('')}</select>
         <span class="hint">${sl.songs.length} song${sl.songs.length === 1 ? '' : 's'} · lineup per song comes from that song's lineups</span></div>
+      <section class="lcard" id="gig-ready" style="margin-top:14px;max-width:420px"></section>
       ${S.slJob && S.slJob.key === S.slSlug ? jobHtml(S.slJob, 'Build show') : ''}
       ${r ? showResultHtml(r) : ''}`;
+    paintGigReady();
     const log = $('#sl-main .joblog'); if (log) log.scrollTop = log.scrollHeight;
   },
 };
@@ -1520,6 +1522,19 @@ const ACC = { data: null, err: '', timer: 0 };
 async function accLoad() {
   try { ACC.data = await api('GET', '/access'); ACC.err = ''; } catch (e) { ACC.data = null; ACC.err = e.message; }
   if (S.view === 'band' && !document.activeElement?.closest?.('#band-detail')) VIEWS.band.fill();
+  if (S.view === 'setlists') paintGigReady();
+}
+// "Ready for the gig?" on the Shows page: who has a join link and who has actually opened it
+function paintGigReady() {
+  const el = $('#gig-ready'); if (!el) return;
+  const d = ACC.data;
+  if (!d) { el.innerHTML = `<h3>Ready for the gig?</h3><div class="hint">${esc(ACC.err || 'Checking…')}</div>`; return; }
+  const live = (x) => x.seen != null && x.seen < 20;
+  const rows = d.people.map((x) => `<div class="lrow"><b class="grow">${esc(x.name)}</b>${live(x) ? '<span class="pill ok">connected</span>' : x.link === 'active' ? '<span class="pill">link sent?</span>' : '<span class="pill warn">no link</span>'}</div>`).join('');
+  const missing = d.people.filter((x) => x.link !== 'active').length;
+  el.innerHTML = `<h3>Ready for the gig?</h3>${rows}
+    <div class="hint">${!d.remote ? 'Phone access is off, so nobody can connect. ' : ''}${missing ? `${missing} ${missing === 1 ? 'person has' : 'people have'} no join link yet.` : 'Everyone has a join link.'}</div>
+    <a class="btn small" href="#/band">Manage people &amp; links</a>`;
 }
 function accStart() { accStop(); const tick = async () => { await accLoad(); ACC.timer = setTimeout(tick, 4000); }; tick(); }
 function accStop() { clearTimeout(ACC.timer); ACC.timer = 0; }
