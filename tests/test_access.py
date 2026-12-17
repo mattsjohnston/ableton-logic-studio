@@ -137,12 +137,14 @@ class Server(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/stage/me", base=self.lan, headers=self.as_member(new))[0], 403)
         self.assertEqual(self.req("GET", "/join/" + new, base=self.lan)[0], 403)
 
-    def test_shared_key_is_a_guest_without_layout_or_pad_rights(self):
+    def test_shared_key_keeps_the_old_phone_remote_rights_but_not_instruments(self):
         ck = {"Cookie": "lls_show=secret-key-123"}
         _, me = self.req("GET", "/api/stage/me", base=self.lan, headers=ck)
-        self.assertTrue(me["guest"]); self.assertNotIn("layout", me["perms"]); self.assertIn("section", me["perms"])
-        self.assertEqual(self.req("PUT", "/api/stage/layouts", {"performers": {}}, base=self.lan, headers=ck)[0], 403)
-        self.assertEqual(self.req("POST", "/api/stage/pad", {"slug": "tiny-song", "part": "bass", "mute": True}, base=self.lan, headers=ck)[0], 403)
+        self.assertTrue(me["guest"]); self.assertIn("layout", me["perms"]); self.assertIn("section", me["perms"]); self.assertNotIn("instruments", me["perms"])
+        doc = {"schema": 1, "performers": {"zed": {"views": [{"id": "v", "name": "V", "wide": [{"id": "a", "type": "section", "x": 0, "y": 0, "w": 4, "h": 3}]}]}}}
+        self.assertEqual(self.req("PUT", "/api/stage/layouts", doc, base=self.lan, headers=ck)[0], 200)
+        self.assertEqual(self.req("PUT", "/api/stage/layouts", {"performers": {}}, base=self.lan, headers=ck)[0], 400)   # an empty save can't wipe the file
+        self.assertIn("zed", self.req("GET", "/api/stage/layouts")[1]["performers"])
 
     def test_band_rejects_bad_access(self):
         b = self.edit_band()

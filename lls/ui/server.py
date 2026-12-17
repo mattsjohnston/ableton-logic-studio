@@ -1359,12 +1359,14 @@ class Handler(BaseHTTPRequestHandler):
             if method == "PUT":
                 self.need("layout", "change layouts")
                 body = self.body()
-                if self.remote_key:   # people who joined by link can only change their own views
+                if self.remote_key:   # over the network: merge in only what the caller may change, never replace the whole file
                     try: cur = ST.load_layouts(path)
                     except Exception: cur = {"schema": 1, "performers": {}}
-                    mine = (body.get("performers") or {}).get(self.member) if isinstance(body, dict) else None
-                    if mine is None: raise ApiError(400, "nothing of yours to save")
-                    cur.setdefault("performers", {})[self.member] = mine
+                    sent = (body.get("performers") or {}) if isinstance(body, dict) else {}
+                    if self.member == "guest": take = sent                          # shared key: they pick who they are on the screen
+                    else: take = {self.member: sent[self.member]} if self.member in sent else {}   # joined by link: only their own views
+                    if not take: raise ApiError(400, "nothing of yours to save")
+                    cur.setdefault("performers", {}).update(take)
                     body = cur
                 try: ST.save_layouts(path, body)
                 except ValueError as e: raise ApiError(400, str(e))

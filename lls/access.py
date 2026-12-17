@@ -27,7 +27,7 @@ ROLES = {
     "conductor": set(PERM_IDS),
 }
 DEFAULT_ROLE = "player"
-GUEST = {"view", "section", "transport", "song"}   # someone holding the shared Show key (the old phone remote): no layouts, pads or sounds
+GUEST = {"view", "section", "transport", "song", "mute", "layout"}   # the shared Show key (the old phone link) keeps what it always had; per-person links are the way to restrict
 
 
 def check_access(a):
