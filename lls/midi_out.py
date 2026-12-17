@@ -15,6 +15,7 @@ import threading
 
 PORT_NAME = "LLS Typing"
 _UTF8 = 0x08000100
+UNIQUE_ID = 0x4C4C5354   # "LLST"
 
 _lock = threading.Lock()
 _state: dict = {"tried": False, "ok": False, "cm": None, "endpoint": None, "error": None}
@@ -32,6 +33,7 @@ def _load():
     cm.MIDIPacketListAdd.restype = ctypes.c_void_p
     cm.MIDIPacketListAdd.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_ulong, ctypes.c_char_p]
     cm.MIDIReceived.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+    cm.MIDIObjectSetIntegerProperty.argtypes = [ctypes.c_uint32, ctypes.c_void_p, ctypes.c_int32]
     return cf, cm
 
 
@@ -50,6 +52,8 @@ def start() -> bool:
             if err: raise OSError(f"MIDIClientCreate {err}")
             err = cm.MIDISourceCreate(client, name, ctypes.byref(endpoint))
             if err: raise OSError(f"MIDISourceCreate {err}")
+            # a fixed unique id, so Live recognises the same port every time the app restarts (a fresh random id each launch can leave Live wired to the old one)
+            cm.MIDIObjectSetIntegerProperty(endpoint, ctypes.c_void_p.in_dll(cm, "kMIDIPropertyUniqueID"), UNIQUE_ID)
             _state.update(ok=True, cm=cm, endpoint=endpoint.value)
         except Exception as e:   # noqa: BLE001 - report, never crash the UI over a keyboard
             _state["error"] = str(e)
