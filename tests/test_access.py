@@ -101,6 +101,9 @@ class Server(unittest.TestCase):
         tok = self.mklink("matt")
         st, r = self.req("GET", "/join/" + tok, base=self.lan)
         self.assertEqual(st, 302); self.assertEqual(r["location"], "/stage"); self.assertIn("lls_member=" + tok, r["cookie"])
+        # Lax, not Strict: a join link opened from another app (Messages, Notes) is a cross-site navigation, and browsers drop
+        # Strict cookies on the redirect that follows, so /stage would answer "This link is missing its key".
+        self.assertIn("SameSite=Lax", r["cookie"]); self.assertNotIn("Strict", r["cookie"])
         st, me = self.req("GET", "/api/stage/me", base=self.lan, headers=self.as_member(tok))
         self.assertEqual((st, me["who"], me["role"], me["host"]), (200, "matt", "conductor", False))
         self.assertEqual(self.req("GET", "/join/not-a-token", base=self.lan)[0], 403)

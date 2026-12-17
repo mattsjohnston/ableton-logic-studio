@@ -646,7 +646,7 @@ class Handler(BaseHTTPRequestHandler):
         who = AC.find(self.access_path, token.strip("/"))
         if not who: raise ApiError(403, "This join link isn't valid any more. Ask the host for a new one.")
         self.send_response(302)
-        self.send_header("Set-Cookie", f"lls_member={token.strip('/')}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly")
+        self.send_header("Set-Cookie", f"lls_member={token.strip('/')}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly")
         self.send_header("Location", "/stage")
         self.send_header("Content-Length", "0"); self.end_headers()
 
@@ -698,7 +698,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", MIME.get(os.path.splitext(full)[1], "application/octet-stream"))
         self.send_header("Content-Length", str(len(data)))
         if self._set_cookie:
-            self.send_header("Set-Cookie", f"lls_show={self.remote_key}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly")
+            self.send_header("Set-Cookie", f"lls_show={self.remote_key}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly")
         self.send_header("Cache-Control", "no-cache")
         self.end_headers(); self.wfile.write(data)
 
@@ -1175,7 +1175,7 @@ class Handler(BaseHTTPRequestHandler):
         from lls import show as SH
         live, loaded, songs = st["live"], st["loaded"], (sl or {}).get("songs") or []
         if not live.get("connected"): return ("none", None, "Go", "Live isn't connected")
-        if st["opening"]: return ("none", None, "Loading…", st["opening"]["title"])
+        if st["opening"]: return ("none", None, "Building…" if st["opening"].get("building") else "Loading…", st["opening"]["title"])
         if not loaded:
             if songs: return ("open", 0, "Load first song", songs[0]["title"])
             return ("none", None, "Go", "pick a setlist")
@@ -1219,12 +1219,34 @@ class Handler(BaseHTTPRequestHandler):
                 als = cand if os.path.isfile(cand) else None
             except ApiError:
                 als = None
-        if not als: raise ApiError(409, f"{e['title']} isn't built yet: Setlists tab → Build show")
+        if not als: return self._show_build_then_open(sl, i, e)
         self.open_set(als)
         with S["lock"]:
             S["current"] = i
             S["opening"] = {"i": i, "title": e["title"], "setlist": sl["slug"], "file": e["file"], "at": time.time()}
         return {"ok": True, "opening": e["title"], "als": als}
+
+    def _show_build_then_open(self, sl, i, e):
+        """The song has no build yet: build just that song (lls.build, its own lineup) in a background job, then open it in
+        Live, so tapping Load/Go on a fresh song works without a trip to the Setlists tab. Builds take about a minute."""
+        S = self.show
+        slug, lineup, title, handler = e["slug"], e["lineup"], e["title"], self
+        song_dir = self.song_dir(slug)
+        def run(job):
+            from lls import build as B
+            job.set_step(f"Building {title}")
+            als, _ = B.build(song_dir, lineup, out_root=self.out_root, band_path=self.band_path)
+            job.set_step(f"Opening {title} in Live")
+            with S["lock"]:
+                if S["opening"] and S["opening"].get("i") == i: S["opening"].pop("building", None); S["opening"]["at"] = time.time()
+            handler.open_set(als)
+            return {"als": als}
+        try: self.jobs.start("show-build", f"song:{slug}:{lineup}", run)
+        except ApiError: pass                       # already building it: just keep showing "building"
+        with S["lock"]:
+            S["current"] = i
+            S["opening"] = {"i": i, "title": title, "setlist": sl["slug"], "file": None, "at": time.time(), "building": True}
+        return {"ok": True, "opening": title, "building": True}
 
     def api_show(self, method, what):
         S = self.show

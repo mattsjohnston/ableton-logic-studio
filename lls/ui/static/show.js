@@ -69,7 +69,7 @@ function render() {
   const nxt = q != null ? (q >= n ? 'STOP' : secs[q]?.name) : (cur ? (sc + 1 < n ? secs[sc + 1].name : 'end of song') : null);
   $('#next-line').innerHTML = nxt ? `${q != null ? 'Queued' : 'Next'}: <b>${esc(nxt)}</b>` : '';
   let status = '';
-  if (ST?.opening) status = `Loading ${ST.opening.title} in Live… (if Live asks to save, click Don’t Save)`;
+  if (ST?.opening) status = ST.opening.building ? `Building ${ST.opening.title}… about a minute, then it opens in Live` : `Loading ${ST.opening.title} in Live… (if Live asks to save, click Don’t Save)`;
   else if (live.busy) status = live.error;
   else if (!live.connected) status = 'Open Live (with AbletonOSC as a Control Surface).';
   else if (loaded && idx == null && sl) status = 'This song isn’t in the selected setlist.';
@@ -120,7 +120,7 @@ function goPress() {
   act(async () => {
     const r = await api('POST', 'go', { setlist });
     if (r.action === 'fire') toast(`→ ${r.label}`);
-    else if (r.action === 'open') toast(`Loading ${r.opening}…`);
+    else if (r.action === 'open') toast(r.building ? `Building ${r.opening}… about a minute` : `Loading ${r.opening}…`);
   });
 }
 
@@ -138,7 +138,7 @@ function openSong(i) {
   const x = ST?.setlist?.songs?.[i]; if (!x) return;
   const playing = ST?.live?.playing && ST?.scene != null;
   const here = ST?.loaded && x.file != null && x.file === ST.loaded.file;   // same Live file: no loading
-  const done = (r) => toast(r.opening ? `Loading ${r.opening}…` : r.started ? `→ ${r.started}` : `${r.selected}: press Go to start`);
+  const done = (r) => toast(r.opening ? (r.building ? `Building ${r.opening}… about a minute` : `Loading ${r.opening}…`) : r.started ? `→ ${r.started}` : `${r.selected}: press Go to start`);
   if (here && !playing) { act(async () => done(await api('POST', 'open', { setlist, i }))); return; }
   confirmBox(playing ? 'Live is playing' : `Open ${x.title}?`,
     playing ? (here ? `Jump to ${x.title} now? It starts at the next bar, no gap.` : `Switch to ${x.title} now? The current song stops and there’s a short gap while Live loads.`)

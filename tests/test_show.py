@@ -112,6 +112,26 @@ class Api(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b"{}"), e.headers
 
+    def test_opening_an_unbuilt_song_builds_it_then_opens_it(self):
+        from unittest import mock
+        with open(os.path.join(self.tmp, "setlists", "fresh.json"), "w") as f:
+            json.dump({"name": "Fresh", "songs": [{"song": "tiny-song", "lineup": "live"}]}, f)
+        out = os.path.join(self.tmp, "built.als"); open(out, "w").close()
+        built = []
+        def fake_build(song_dir, lineup, out_root=None, band_path=None, **kw):
+            built.append((os.path.basename(song_dir), lineup)); time.sleep(0.3); return out, []
+        with mock.patch("lls.build.build", fake_build):
+            st, r, _ = self.req("POST", "/api/show/open", {"setlist": "fresh", "i": 0})
+            self.assertEqual(st, 200); self.assertTrue(r["building"]); self.assertEqual(r["opening"], "Tiny Song")
+            _, s, _ = self.req("GET", "/api/show/state?setlist=fresh")
+            self.assertTrue(s["opening"]["building"]); self.assertEqual(s["go"]["label"], "Building…")
+            for _ in range(40):
+                if self.opened: break
+                time.sleep(0.1)
+        self.assertEqual(self.opened, [out]); self.assertEqual(built, [("tiny-song", "live")])
+        _, s, _ = self.req("GET", "/api/show/state?setlist=fresh")
+        self.assertFalse(s["opening"].get("building"))                       # now it is just loading in Live
+
     def test_state_knows_the_song_and_where_it_is(self):
         st, r, _ = self.req("GET", "/api/show/state?setlist=gig")
         self.assertEqual(st, 200)

@@ -36,6 +36,7 @@ window, a runway of your parts, your keyboard with falling notes, pads, a tape d
   row, so a loop plays on through every section and ends with the song's STOP. The server points a lane's "Audio From" at the
   player's own track (post FX; the sound live in the current section on a shared keyboard) just before it records.
   `GET /api/stage/loops`, `POST /api/stage/loop`; permission "Record and toggle own loops". Preview mode has two pretend lanes.
+- **Load / Go on a song that isn't built yet** builds just that song (its own lineup) in the background, then opens it in Live. The Go pad says "Building…" for about a minute; no trip to the Setlists tab. (A built show, Setlists → Build show, is still the way to get one-file shows and fallback mixes.)
 - Pads: "Backing on/off" mutes the Live tracks of a role group (POST `/api/stage/pad`, mute only: solo is left alone); "Jump to section"
   and "Cues" pads reuse Show mode's fire/stop.
 - A lineup can name a performer that `band.json` doesn't have (renamed/removed): they still appear in the picker, flagged.

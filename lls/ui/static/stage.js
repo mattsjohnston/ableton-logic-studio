@@ -158,7 +158,7 @@ C.act = {
   async fire(i) { if (isDemo()) { if (!A.clock.playing) { A.clock.pos0 = A.song.sections[Math.min(i, A.song.sections.length - 1)].start; A.clock.t0 = performance.now(); A.clock.playing = true; } else A.queuedDemo = { i, at: Math.ceil(predict(performance.now()) / A.song.bpb) * A.song.bpb }; return; } await run(() => api('POST', '/api/show/fire', setlistBody({ scene: i }))); },
   async go() {
     if (isDemo()) { if (!A.clock.playing) return C.act.fire(Math.max(C.si, 0)); return C.act.fire(C.ni); }
-    await run(async () => { const r = await api('POST', '/api/show/go', setlistBody()); toast(r.action === 'fire' ? `→ ${r.label}` : r.action === 'open' ? `Loading ${r.opening}…` : '…'); });
+    await run(async () => { const r = await api('POST', '/api/show/go', setlistBody()); toast(r.action === 'fire' ? `→ ${r.label}` : r.action === 'open' ? (r.building ? `Building ${r.opening}… about a minute` : `Loading ${r.opening}…`) : '…'); });
   },
   async back() {
     if (isDemo()) return C.act.fire(Math.max(0, (C.queued ? C.ni : C.si) - 1));
@@ -171,7 +171,7 @@ C.act = {
     if (isDemo()) { A.pickIdx = i; A.clock = { pos0: 0, t0: performance.now(), tempo: 100, playing: true }; A.queuedDemo = null; ensureSong(); return; }
     const x = A.songs[i]; if (!x) return; const playing = A.ST?.live?.playing && A.ST?.scene != null;
     if (playing && !confirm(`Live is playing. Switch to ${x.title} now?`)) return;
-    await run(async () => { const r = await api('POST', '/api/show/open', setlistBody({ i, force: !!playing })); toast(r.opening ? `Loading ${r.opening}…` : r.started ? `→ ${r.started}` : `${r.selected}: press Go`); });
+    await run(async () => { const r = await api('POST', '/api/show/open', setlistBody({ i, force: !!playing })); toast(r.opening ? (r.building ? `Building ${r.opening}… about a minute` : `Loading ${r.opening}…`) : r.started ? `→ ${r.started}` : `${r.selected}: press Go`); });
   },
   // Loop lanes (lls/loops.py). Preview mode has two pretend lanes so a layout can be tried at home (no quantize there).
   async loops() {
