@@ -57,6 +57,8 @@ class FakeLive:
             elif a == "/live/song/get/current_song_time": self.reply(a, self.beats())
             elif a == "/live/song/get/scenes/name": self.reply(a, *self.scenes)
             elif a == "/live/song/get/track_names": self.reply(a, *self.tracks)
+            elif a == "/live/track/get/available_input_routing_types": self.reply(a, p[0], "All Ins", "Computer Keyboard", "Impulse (MIDI)", "No Input")
+            elif a == "/live/track/get/available_input_routing_channels": self.reply(a, p[0], "All Channels", "Ch. 1", "Ch. 2")
             elif a == "/live/track/get/playing_slot_index": self.reply(a, p[0], self.slot)
             elif a == "/live/track/get/fired_slot_index": self.reply(a, p[0], -1)
             elif a == "/live/clip/get/loop_start": self.reply(a, p[0], p[1], self.loop_start(p[0], p[1]))

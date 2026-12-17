@@ -128,6 +128,12 @@ class Api(unittest.TestCase):
         self.assertEqual(self.fake.mute.get(want), 0)
         self.assertEqual(self.req("POST", "/api/stage/pad", {"slug": "tiny-song", "lineup": "live", "part": "ghost", "mute": True})[0], 400)
 
+    def test_midi_ports_come_from_live(self):
+        self.req("GET", "/api/live/status")
+        st, r = self.req("GET", "/api/live/ports")
+        self.assertEqual(st, 200, r)
+        self.assertEqual(r["ports"], ["Impulse (MIDI)"]); self.assertEqual(r["channels"][:2], ["All Channels", "Ch. 1"])
+
     def test_lan_listener_serves_stage_with_the_key_only(self):
         self.assertEqual(self.req("POST", "/api/show/remote", {"on": True})[0], 200)
         port = self.srv.RequestHandlerClass.show["remote_srv"].server_address[1]

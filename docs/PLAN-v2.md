@@ -155,3 +155,12 @@ Tests per phase: unit tests for the new Python modules, the existing grid-style 
 - Schema 2 migration touches `band.json` and every `song.json`: do it behind `lls migrate` with a backup and a dry run, and confirm with Matt T before it lands on `main`.
 - Matt T's clone: `main` changes need to keep working with his data. Keep schema 1 readable for at least one release.
 - A big restructure of `app.js` can regress working flows. Phase 1 keeps the old handlers, moves them, and adds screenshots + tests as it goes.
+
+## Live spike result (16 Dec 2026, Live 12.4.25b3 beta, AbletonOSC, default set)
+Checked against a running Live, restoring every value afterwards:
+- `current_monitoring_state` (0 In, 1 Auto, 2 Off) can be **written** at runtime and reads back. Instrument switching by monitoring works.
+- `arm` can be written and reads back.
+- `input_routing_type` can be **written by display name** (tried "Computer Keyboard", restored "All Ins"). Routing changes apply without a rebuild.
+- `available_input_routing_types` lists the MIDI sources Live sees (`All Ins`, `Computer Keyboard`, other MIDI tracks, `No Input`); `available_input_routing_channels` lists `All Channels`, `Ch. 1` to `Ch. 16`.
+- **Not tested:** a real USB keyboard appearing in the port list (none connected on this Mac), and writing `input_routing_channel`. Rack key ranges are still untested in Live.
+- Exposed in the app as `GET /api/live/ports`; the Band page's MIDI port field offers what Live sees.

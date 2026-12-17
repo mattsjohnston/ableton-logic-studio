@@ -141,6 +141,16 @@ class Live:
     def set_track_mute(self, track_index, mute):
         self.send("/live/track/set/mute", int(track_index), int(bool(mute)))
 
+    def midi_inputs(self, track_count):
+        """MIDI input ports Live currently sees ('All Ins', each connected device, ...), read from the first MIDI track.
+        Returns (ports, channels) or ([], []) when no track offers a MIDI port list."""
+        qs = [("/live/track/get/available_input_routing_types", i) for i in range(track_count)]
+        for i, r in enumerate(self.multi(qs, timeout=2.0)):
+            if r and len(r) > 2 and "All Ins" in r[1:]:
+                ch = self.query("/live/track/get/available_input_routing_channels", i, timeout=2.0)
+                return list(r[1:]), list(ch[1:]) if ch else []
+        return [], []
+
     def set_track_solo(self, track_index, solo):
         self.send("/live/track/set/solo", int(track_index), int(bool(solo)))
 

@@ -967,6 +967,11 @@ class Handler(BaseHTTPRequestHandler):
                                     "lineup_match": LE.same_names(names, snap["tracks"]),
                                     "parts": {pid: [n for n in ns if n in have] for pid, ns in by_part.items()}}
             return self.send_json(200, snap)
+        if what == "ports" and method == "GET":   # what Live can route MIDI from, to fill the Band page's port picker
+            self._snap_connected()
+            ports, chans = self._link().midi_inputs()
+            skip = {"All Ins", "No Input", "Computer Keyboard"}
+            return self.send_json(200, {"ports": [p for p in ports if p not in skip and not p[:1].isdigit()], "all": ports, "channels": chans})
         if method != "POST": raise ApiError(405, "method not allowed")
         body = self.body()
         if what == "stop":

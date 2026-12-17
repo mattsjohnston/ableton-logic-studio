@@ -1570,7 +1570,10 @@ function paintGigReady() {
     <div class="hint">${!d.remote ? 'Phone access is off, so nobody can connect. ' : ''}${missing ? `${missing} ${missing === 1 ? 'person has' : 'people have'} no join link yet.` : 'Everyone has a join link.'}</div>
     <a class="btn small" href="#/band">Manage people &amp; links</a>`;
 }
-function accStart() { accStop(); const tick = async () => { await accLoad(); ACC.timer = setTimeout(tick, 4000); }; tick(); }
+async function portsLoad() {   // what Live sees right now (empty when Live isn't running); best effort
+  try { ACC.ports = (await api('GET', '/live/ports')).ports; } catch { ACC.ports = []; }
+}
+function accStart() { portsLoad(); accStop(); const tick = async () => { await accLoad(); ACC.timer = setTimeout(tick, 4000); }; tick(); }
 function accStop() { clearTimeout(ACC.timer); ACC.timer = 0; }
 const bandSel = () => {
   const ps = S.band?.performers || [];
@@ -1601,7 +1604,7 @@ VIEWS.band = {
     const d = $('#band-detail');
     if (sel === '__interface') { d.innerHTML = this.interfaceHtml(); return; }
     const pi = ps.findIndex((p) => p.id === sel); if (pi < 0) { d.innerHTML = '<div class="empty-state">Add the people in your band.</div>'; return; }
-    d.innerHTML = this.personHtml(ps[pi], pi, link(sel));
+    d.innerHTML = this.personHtml(ps[pi], pi, link(sel)) + `<datalist id="midi-ports">${(ACC.ports || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
   },
   interfaceHtml() {
     const itf = (S.band.interface ||= {}); itf.outputs ||= {}; itf.inputs ||= {};
@@ -1633,7 +1636,7 @@ VIEWS.band = {
           <td><input class="inp mono" data-bp="performers.${pi}.rigs.${ri}.id" data-type="slug" value="${esc(r.id)}"></td>
           <td><select class="inp" data-bp="performers.${pi}.rigs.${ri}.kind">${RIG_KINDS.map((k) => `<option ${k === r.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></td>
           <td><input class="inp" data-bp="performers.${pi}.rigs.${ri}.controller" data-type="opt" value="${esc(r.controller ?? '')}"></td>
-          <td><input class="inp" data-bp="performers.${pi}.rigs.${ri}.midi_port" data-type="null" value="${esc(r.midi_port ?? '')}" placeholder="all ins"></td>
+          <td><input class="inp" data-bp="performers.${pi}.rigs.${ri}.midi_port" data-type="null" list="midi-ports" value="${esc(r.midi_port ?? '')}" placeholder="all ins"></td>
           <td><input class="inp mono" style="width:44px" data-bp="performers.${pi}.rigs.${ri}.midi_channel" data-type="ch" value="${esc(r.midi_channel ?? '')}" placeholder="all"></td>
           <td><input class="inp mono" style="width:56px" data-bp="performers.${pi}.rigs.${ri}.audio_input" data-type="io" value="${esc(ioText(r.audio_input))}" placeholder="—"></td>
           <td><button class="btn icon small danger" data-act="del-rig" data-pi="${pi}" data-ri="${ri}" data-tip="Remove rig" aria-label="Remove rig">×</button></td></tr>`

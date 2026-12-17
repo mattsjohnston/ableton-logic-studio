@@ -182,6 +182,13 @@ class LiveLink:
     def stop(self):
         with self.lock: self.loop = None; self._c().stop_all()
 
+    def midi_inputs(self):
+        """(ports, channels) Live offers for MIDI input right now."""
+        with self.lock:
+            c = self._c()
+            names = c.track_names()
+            return c.midi_inputs(len(names))
+
     def set_mute(self, pairs):
         """[(track index, muted)]: mute only, solo is left alone (the Stage Deck pads)."""
         with self.lock:
