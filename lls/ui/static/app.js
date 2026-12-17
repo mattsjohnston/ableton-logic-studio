@@ -62,7 +62,7 @@ const pref = {
 
 const S = {
   songs: [], slug: null, song: null, saved: '', band: null, bandSaved: '', activity: null,
-  lineupId: 'default', view: parseRoute().view, covers: {}, side: pref.get('side', 'checks'),
+  lineupId: 'default', view: parseRoute().view, covers: {}, tray: pref.get('arr.tray', false), group: pref.get('arr.group', 'order'), side: pref.get('side', 'checks'),
   selSec: null, renaming: null, highlight: null, zoom: 0, sel: new Set(), selAnchor: null,
   hist: [], fut: [], issues: [], vState: 'idle', vMsg: '', shellKey: '',
   imp: null,                                                   // Import view state
@@ -438,15 +438,56 @@ function whoLabel(pid, tip = true) {
   return `<span class="who" ${tip ? `data-tip="${esc((p?.name || a.performer) + ' · ' + (a.rig || ''))}"` : ''}>${esc(p?.name || a.performer)}</span>`;
 }
 
+// A part's player: a button in the lane header that opens the band's rigs. Live parts with nobody yet say "assign".
+const isLivePart = (p) => LIVE.has(lineupT(p));
+function whoBtn(p) {
+  const a = asg(p.id), perf = a?.performer && isLivePart(p) ? bandPerf(a.performer) : null;
+  const t = lineupT(p);
+  if (t === 'click' || t === 'dropped') return '';
+  const label = perf ? esc(perf.name) : isLivePart(p) ? 'assign' : '＋';
+  const cls = perf ? 'on' : isLivePart(p) ? 'need' : 'off';
+  return `<button class="who-btn ${cls}" data-act="whomenu" data-part="${esc(p.id)}" data-tip="${perf ? esc(perf.name + ' · ' + (a.rig || '')) + '&#10;Click to change the player' : 'Pick who plays this part'}">${label}</button>`;
+}
+// kinds of rig that can play a part: audio stems need an audio input, MIDI parts need something that sends notes
+const rigFits = (part, rig) => (part.kind === 'audio' ? ['vocal', 'guitar', 'bass'] : ['keys', 'grid', 'drums']).includes(rig.kind);
+function whoItems(p) {
+  const a = asg(p.id), items = [{ header: `Player · ${p.name}` },
+    { label: 'Playback (no player)', cur: !isLivePart(p) || !a?.performer, action: () => mutate(() => toPlayback(p.id, null)) }];
+  for (const perf of S.band?.performers || []) {
+    const rigs = perf.rigs || [];
+    if (!rigs.length) { items.push({ label: `${perf.name} · no rigs yet`, disabled: true }); continue; }
+    for (const r of rigs) {
+      const fits = rigFits(p, r);
+      items.push({ label: `${perf.name} · ${r.kind}${rigs.length > 1 ? ' (' + r.id + ')' : ''}${fits ? '' : ' · doesn’t fit'}`, disabled: !fits,
+        cur: isLivePart(p) && a?.performer === perf.id && a?.rig === r.id, action: () => mutate(() => assignToRig(p.id, perf.id, r.id)) });
+    }
+  }
+  return items;
+}
+// Arrange can group the lanes: Playback, Unassigned (live but nobody yet), then one group per player
+function laneGroups(parts) {
+  if (S.group !== 'player') return [{ key: null, parts }];
+  const g = new Map([['__play', { key: 'Playback', sub: 'backing audio, loops and MIDI clips', parts: [] }], ['__none', { key: 'Unassigned', sub: 'live, but nobody plays it yet', parts: [] }]]);
+  for (const p of parts) {
+    const a = asg(p.id), t = lineupT(p);
+    if (!LIVE.has(t)) g.get('__play').parts.push(p);
+    else if (!a?.performer) g.get('__none').parts.push(p);
+    else { if (!g.has(a.performer)) g.set(a.performer, { key: bandPerf(a.performer)?.name || a.performer, sub: (bandPerf(a.performer)?.roles || []).join(' · '), parts: [] }); g.get(a.performer).parts.push(p); }
+  }
+  const order = ['__play', '__none', ...(S.band?.performers || []).map((x) => x.id)];
+  const out = order.filter((k) => g.get(k)?.parts.length).map((k) => g.get(k));
+  for (const [k, v] of g) if (!order.includes(k) && v.parts.length) out.push(v);
+  return out;
+}
+
 // ---------- Arrange view
 const VIEWS = {};
 VIEWS.arrange = {
   shell: () => `
-    <div class="toolbar">
-      <span class="song-meta" id="meta"></span>
-      <span class="sep"></span>
-      <div class="palette" data-tip="Drag a treatment onto a part (whole song) or onto a cell (that section only)">
-        ${TR.map(([t]) => chip(t, `draggable="true" data-drag-t="${t}" data-act="noop" tabindex="-1" data-tip-rich="chip" data-t="${t}" data-palette="1" data-tip-pos="below"`, 'mini')).join('')}
+    <div class="toolbar tools">
+      <div class="seg" role="group" aria-label="Group lanes" data-tip="Group lanes&#10;Part order as imported, or grouped: Playback, Unassigned, then one group per player">
+        <button data-act="group" data-g="order" aria-pressed="${S.group !== 'player'}">Part order</button>
+        <button data-act="group" data-g="player" aria-pressed="${S.group === 'player'}">By player</button>
       </div>
       <span class="sep"></span>
       <button class="btn small" data-act="split" data-tip="Split section&#10;Splits the selected section in half (snaps to bars); ⌥-click a section to split at a bar" data-tip-key="S">Split</button>
@@ -454,12 +495,17 @@ VIEWS.arrange = {
       <button class="btn small" data-act="vamp" data-tip="Vamp&#10;The selected section’s scene loops until you launch the next one" data-tip-key="V">Vamp</button>
       <span class="sep"></span>
       <label class="hint" data-tip="Zoom&#10;Pixels per bar; 0 fits the song to the window">Zoom <input type="range" id="zoom" min="0" max="48" step="2" value="${S.zoom}"></label>
+      <span class="spacer" style="flex:1"></span>
+      <span class="song-meta" id="meta"></span>
       <span class="sep"></span>
-      <span class="lbl">Set</span>
+      <button class="ptog" data-act="tray" aria-pressed="${!!S.tray}" data-tip="Treatments&#10;Show the treatment chips to drag onto parts or cells">Treatments</button>
       <button class="ptog" data-act="opt" data-opt="cues" data-tip="Spoken cues in the Live set&#10;A voice names each section one bar before it, on the click output (options.cues)&#10;Also the default for the preview’s Cues toggle">Cues</button>
       <button class="ptog" data-act="opt" data-opt="auto_advance" data-tip="Auto-advance&#10;Scenes follow on to the next section automatically; vamp sections hold (options.auto_advance)">Auto-advance</button>
-      <span class="spacer" style="flex:1"></span>
       <button class="btn small" data-act="reimport" data-tip="Re-import&#10;Re-read the Logic project and/or link newly exported stems">↻ Re-import</button>
+    </div>
+    <div class="toolbar tray" id="tray" ${S.tray ? '' : 'hidden'}>
+      <span class="lbl">Drag onto a part, or onto one section</span>
+      <div class="palette">${TR.map(([t]) => chip(t, `draggable="true" data-drag-t="${t}" data-act="noop" tabindex="-1" data-tip-rich="chip" data-t="${t}" data-palette="1" data-tip-pos="below"`, 'mini')).join('')}</div>
     </div>
     <div class="toolbar transport" id="transport"></div>
     <div class="toolbar inspector" id="inspector" hidden></div>
@@ -472,7 +518,7 @@ VIEWS.arrange = {
     const W = S.zoom ? nb * S.zoom : Math.max(avail, nb * 5);
     const ppb = W / nb, pct = (b) => (b / total) * 100;
     S.tlW = W;
-    $('#meta').innerHTML = `<b>${esc(song.title)}</b>${song.tempo} bpm · ${(song.time_signature || [4, 4]).join('/')} · ${nb} bars · ${song.sections.length} sections · ${song.parts.length} parts`;
+    $('#meta').innerHTML = `${song.tempo} bpm · ${(song.time_signature || [4, 4]).join('/')} · ${nb} bars · ${song.sections.length} sections · ${song.parts.length} parts`;
     for (const b of $$('[data-act=split],[data-act=merge],[data-act=vamp]')) b.disabled = !secById(S.selSec);
     const opts = song.options || {};
     for (const b of $$('[data-act=opt]')) b.setAttribute('aria-pressed', String(!!opts[b.dataset.opt]));
@@ -503,7 +549,7 @@ VIEWS.arrange = {
 
     // parts
     let rows = '';
-    for (const p of song.parts) {
+    const rowFor = (p) => {
       const lt = lineupT(p), ov = asg(p.id)?.sections || {};
       let cells = '';
       for (const s of song.sections) {
@@ -526,11 +572,17 @@ VIEWS.arrange = {
         <div class="ph" data-part="${esc(p.id)}" data-droppart="1" data-tip-rich="part" data-tip-pos="right">
           <span class="issue-dot"></span>
           <div class="pmeta"><span class="pname">${esc(p.name)}</span><div class="prow2">${synthOf(p) ? `<span class="pv-syn">♪ synth preview</span><span class="pv-syn-i">${esc((p.instrument || {}).name || '')}</span>` : instBadge(p, false)}</div></div>
-          ${whoLabel(p.id, false)}
+          ${whoBtn(p)}
           <span class="sm" data-tip="${esc(smTip)}"><button class="smb ${S.pv.solo.has(p.id) ? 'on' : ''}" data-act="solo" data-part="${esc(p.id)}" tabindex="-1" aria-label="Solo ${esc(p.name)}">S</button><button class="smb m ${S.pv.mute.has(p.id) ? 'on' : ''}" data-act="mute" data-part="${esc(p.id)}" tabindex="-1" aria-label="Mute ${esc(p.name)}">M</button></span>
           ${chip(lt, `draggable="true" data-drag-t="${lt}" data-act="tmenu" data-part="${esc(p.id)}" data-tip-rich="chip" data-t="${lt}"`)}
         </div>
         <div class="lane" style="width:${W}px">${cells}</div></div>`;
+      return;
+    };
+    // (the loop body above builds into `rows`; wrap it so groups can interleave headers)
+    for (const g of laneGroups(song.parts)) {
+      if (g.key) rows += `<div class="trow gh"><div class="ph"><b>${esc(g.key)}</b><span class="hint">${esc(g.sub || '')}</span><span class="n">${g.parts.length}</span></div><div class="lane" style="width:${W}px"></div></div>`;
+      for (const p of g.parts) rowFor(p);
     }
     $('#tl-inner').innerHTML = `
       <div class="playhead" id="playhead"></div>
@@ -2075,6 +2127,9 @@ function onAct(act, el, ev) {
     case 'pv-loop': tpLoop(curLoop() && !S.selSec ? curLoop() : S.selSec); break;
     case 'pv-zero': tpSeek(0); break;
     case 'engine': setEngine(el.dataset.eng); break;
+    case 'group': S.group = el.dataset.g; pref.set('arr.group', S.group); renderMain(); break;
+    case 'tray': S.tray = !S.tray; pref.set('arr.tray', S.tray); renderMain(); break;
+    case 'whomenu': { const p = partById(pid); menuAt(el, whoItems(p)); break; }
     case 'lv-open': lvOpen(); break;
     case 'pv-mode': S.pv.mode = el.dataset.mode; pref.set('pv.mode', S.pv.mode); if (PV.playing) pvPlay(PV.pos()); renderMain(); break;
     case 'pv-click': S.pv.click = !S.pv.click; pref.set('pv.click', S.pv.click); PV.setClick(S.pv.click); renderTransport(); break;
