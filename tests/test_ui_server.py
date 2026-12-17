@@ -129,7 +129,13 @@ class UiServer(unittest.TestCase):
         st, r = self.req("PUT", f"/api/songs/{SLUG}", bad)
         self.assertEqual(st, 400); self.assertIn("unknown treatment", r["error"])
         self.assertEqual(self.req("PUT", f"/api/songs/{SLUG}", [1, 2])[0], 400)
-        with open(sp) as f: self.assertEqual(f.read(), before)
+        for g in (99, -61, "loud", True):
+            bad = json.loads(json.dumps(song)); bad["parts"][0]["gain_db"] = g
+            st, r = self.req("PUT", f"/api/songs/{SLUG}", bad)
+            self.assertEqual(st, 400, g); self.assertIn("gain_db", r["error"])
+        ok = json.loads(json.dumps(song)); ok["parts"][0]["gain_db"] = -6.5
+        self.assertEqual(self.req("PUT", f"/api/songs/{SLUG}", ok)[0], 200)
+        with open(sp, "w") as f: f.write(before)
 
     # --- band
     def test_band_roundtrip_and_validation(self):

@@ -116,6 +116,7 @@ class LiveLink:
         self.scenes = self.tracks = None; self.names_at = 0.0
         self.slot, self.loop_starts, self.loop = None, {}, None
         self.typing = None       # musical typing target (see typing_start)
+        self.vol_base = {}       # track index -> the fader position it had before the app first moved it (set_levels)
 
     def _c(self):
         if self.client is None: self.client = self.factory()   # LiveBusy propagates to the caller
@@ -246,6 +247,19 @@ class LiveLink:
             if t["mon"] is not None: c.send("/live/track/set/current_monitoring_state", i, int(t["mon"]))
             if t["arm"] is not None: c.send("/live/track/set/arm", i, int(t["arm"]))
             return i
+
+    def set_levels(self, pairs):
+        """[(track index, dB)]: put each track at its as-built fader position plus dB (lls.mix). The first time a track is touched its
+        current position is remembered as the baseline, so 0 dB always returns it to where it started."""
+        from . import mix as MX
+        with self.lock:
+            c = self._c()
+            for i, db in pairs:
+                if i not in self.vol_base:
+                    r = c.query("/live/track/get/volume", int(i), timeout=1.0)
+                    if not r: raise LiveBusy(0, "Live didn't answer")
+                    self.vol_base[i] = float(r[-1])
+                c.send("/live/track/set/volume", int(i), MX.db_to_api(MX.api_to_db(self.vol_base[i]) + float(db)))
 
     def set_mute(self, pairs):
         """[(track index, muted)]: mute only, solo is left alone (the Stage Deck pads)."""

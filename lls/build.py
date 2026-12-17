@@ -14,7 +14,7 @@ import copy, json, os, shutil, subprocess, tempfile
 from collections import Counter
 import numpy as np
 
-from . import als, chains, lineup as LU, logic_ctl, loops as LP, sends as SD, sounds as SN
+from . import als, chains, lineup as LU, logic_ctl, loops as LP, mix as MX, sends as SD, sounds as SN
 from .ingest import write_wav, _read_wav
 
 CLICK_OUT = 3  # interface outputs 3/4 = in-ears (until the output plan is known)
@@ -425,6 +425,9 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
         report.append(("Cues (generated)", "cues", f"{len(placed)} spoken cues one bar before each section, routed to outputs "
                        f"{click_out}/{click_out + 1} (separate track from the click)"))
 
+    from . import live_engine as LE             # imported here: it needs lls.build's track naming, kept in step by tests
+    lv = MX.apply(built, MX.track_levels(song, LE.expected_tracks(song, band, lineup)[1]))
+    if lv: report.append(("Track levels", "mix", ", ".join(f"{n} {d:+.1f} dB" for n, d in lv)))
     for i, t in enumerate(built): tracks.insert(i, t)
     if returns:
         ret_names, next_tid = SD.set_returns(ls, ids, SD.REVERBS, next_tid)

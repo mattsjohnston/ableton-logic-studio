@@ -120,6 +120,9 @@ def check_song(s):
         if p["id"] in pids: raise ApiError(400, f"duplicate part id {p['id']}")
         if p.get("default_treatment") not in TREATMENTS:
             raise ApiError(400, f"part {p['id']}: unknown default_treatment {p.get('default_treatment')!r}")
+        g = p.get("gain_db")
+        if g is not None and (not _num(g) or not -60 <= g <= 6):
+            raise ApiError(400, f"part {p['id']}: gain_db must be a number from -60 to 6 (dB)")
         pids.add(p["id"])
     lineups = s.get("lineups", {})
     if not isinstance(lineups, dict): raise ApiError(400, "song.lineups must be an object")
@@ -1042,6 +1045,21 @@ class Handler(BaseHTTPRequestHandler):
         body = self.body()
         if what == "typing":
             return self.api_typing(body, LE)
+        if what == "level":      # a part's level changed in the editor: push it to the open set (the project already has it)
+            from lls import mix as MX
+            snap = self._snap_connected()
+            slug, lid, pid = body.get("slug") or "", body.get("lineup_id") or "", body.get("part") or ""
+            db = body.get("db")
+            if not _num(db) or not -60 <= db <= 6: raise ApiError(400, "db must be a number from -60 to 6")
+            info = self._live_song(slug)
+            names, by_part = info["tracks"].get(lid, (None, {}))
+            if not names or not LE.same_names(names, snap["tracks"]):
+                return self.send_json(200, {"applied": False, "reason": "That song's set isn't the one open in Live; the level is in the project for the next Build."})
+            own = MX.owned_tracks(info["song"], by_part, pid)
+            idx = [i for i, n in enumerate(snap["tracks"]) if n in own]
+            if not idx: return self.send_json(200, {"applied": False, "reason": "That part shares its track with others, so its level only applies in the browser preview."})
+            self._link().set_levels([(i, db) for i in idx])
+            return self.send_json(200, {"applied": True, "tracks": [snap["tracks"][i] for i in idx]})
         if what == "stop":
             self._snap_connected(); self._link().stop()
             return self.send_json(200, {"ok": True})

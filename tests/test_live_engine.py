@@ -31,6 +31,7 @@ class FakeLive:
         self.tempo, self.playing, self.slot, self.launched_at = 100.0, False, -1, None
         self.mute, self.solo, self.log = {}, {}, []
         self.slots, self.arm, self.inputs = {}, {}, {}   # clip slots {(track, row): {has, status 0/1/2, trig}}, arms, "Audio From"
+        self.volume = {}   # fader positions the app moved (get answers 0.85 = 0 dB, or 0.75 = the template's -4 dB on odd tracks, until set)
         self.ports, self.audio, self.mon, self.ichan = ["Computer Keyboard", "Impulse (MIDI)"], set(), {}, {}   # MIDI ports Live lists, audio-track indexes, monitoring, input channel
         self.loop_start = lambda t, c: 8.0 * c
         self.running = True
@@ -60,6 +61,8 @@ class FakeLive:
             elif a == "/live/song/get/scenes/name": self.reply(a, *self.scenes)
             elif a == "/live/song/get/track_names": self.reply(a, *self.tracks)
             elif a == "/live/track/get/available_input_routing_types": self.reply(a, p[0], *(["Ext. In"] if p[0] in self.audio else ["All Ins", *self.ports, "No Input"]))
+            elif a == "/live/track/get/volume": self.reply(a, p[0], self.volume.get(p[0], 0.75 if p[0] % 2 else 0.85))
+            elif a == "/live/track/set/volume": self.volume[p[0]] = p[1]
             elif a == "/live/track/get/arm": self.reply(a, p[0], int(self.arm.get(p[0], 0)))
             elif a == "/live/track/get/current_monitoring_state": self.reply(a, p[0], self.mon.get(p[0], 1))
             elif a == "/live/track/set/current_monitoring_state": self.mon[p[0]] = p[1]
@@ -276,6 +279,22 @@ class Api(unittest.TestCase):
             finally: self.fake.audio = set()
             self.assertEqual(st, 400); self.assertIn("audio", r["error"])
 
+    def test_level_pushes_to_the_open_set_relative_to_its_baseline(self):
+        from lls import mix
+        idx = [i for i, n in enumerate(self.tracks_live) if n in self.by_part["bass"]][0]
+        self.fake.volume.clear(); base = 0.75 if idx % 2 else 0.85
+        self.link.vol_base.clear()
+        st, r = self.req("POST", "/api/live/level", {"slug": "tiny-song", "lineup_id": "live", "part": "bass", "db": -6})
+        self.assertEqual(st, 200); self.assertTrue(r["applied"], r)
+        self.assertAlmostEqual(self.fake.volume[idx], mix.db_to_api(mix.api_to_db(base) - 6), places=4)
+        st, r = self.req("POST", "/api/live/level", {"slug": "tiny-song", "lineup_id": "live", "part": "bass", "db": 0})
+        self.assertAlmostEqual(self.fake.volume[idx], base, places=4)                                  # 0 dB = back to where it was built
+        st, r = self.req("POST", "/api/live/level", {"slug": "tiny-song", "lineup_id": "live", "part": "vox", "db": -3})
+        self.assertEqual(st, 200)                                                                      # vox plays through a shared live-input track + its own backing track
+        st, r = self.req("POST", "/api/live/level", {"slug": "tiny-song", "lineup_id": "default", "part": "bass", "db": -3})
+        self.assertFalse(r["applied"])                                                                  # the open set is the 'live' lineup, not 'default'
+        self.assertEqual(self.req("POST", "/api/live/level", {"slug": "tiny-song", "lineup_id": "live", "part": "bass", "db": 12})[0], 400)
+
     def test_fire_position_and_stop(self):
         st, r = self.req("POST", "/api/live/fire", {"slug": "tiny-song", "section_id": "s2"})
         self.assertEqual((st, r["scene"]), (200, 1))
@@ -350,3 +369,32 @@ class Api(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PartLevels(unittest.TestCase):
+    """song.json part gain_db becomes the track's mixer volume in the built set (lls.mix)."""
+    def test_levels_only_for_tracks_one_part_owns(self):
+        from lls import mix
+        song = {"parts": [{"id": "a", "gain_db": -6}, {"id": "b", "gain_db": -3}, {"id": "c"}, {"id": "d", "gain_db": 99}, {"id": "e", "gain_db": True}]}
+        by_part = {"a": ["Pad"], "b": ["Shared", "Vocal (live: Matt)"], "c": ["Shared"], "d": ["Lead"], "e": ["Bell"]}
+        self.assertEqual(mix.track_levels(song, by_part), {"Pad": -6.0, "Lead": 6.0})     # shared + live-input tracks skipped; out-of-range clamps; bool ignored
+        self.assertAlmostEqual(mix.db_to_gain(-6), 0.50118723, places=6); self.assertEqual(mix.db_to_gain(0), 1.0)
+        for db in (6, 0, -4, -12, -20, -40, -60): self.assertAlmostEqual(mix.api_to_db(mix.db_to_api(db)), db, places=6)
+        self.assertAlmostEqual(mix.db_to_api(0), 0.85); self.assertAlmostEqual(mix.db_to_api(-4), 0.75)    # the built values: 1.0 -> 0.85, 0.631 -> 0.75
+
+    @unittest.skipUnless(HAVE_LIVE, "needs Ableton Live 12 (builds copy Live's template)")
+    def test_build_writes_volume(self):
+        from lls.build import build
+        with tempfile.TemporaryDirectory() as tmp:
+            d = setup_song(tmp)
+            with open(os.path.join(d, "song.json")) as f: song = json.load(f)
+            for p in song["parts"]:
+                if p["id"] == "bass": p["gain_db"] = -6
+            with open(os.path.join(d, "song.json"), "w") as f: json.dump(song, f)
+            out, _ = build(d, "live", out_root=os.path.join(tmp, "sets"), band_path=os.path.join(tmp, "band.json"))
+            ls = als.load_gz(out).find("LiveSet")
+            vols = {t.find("Name/EffectiveName").get("Value"): float(t.find("DeviceChain/Mixer/Volume/Manual").get("Value"))
+                    for t in ls.find("Tracks") if t.tag in ("AudioTrack", "MidiTrack")}
+            base = 0.6309573054                      # instrument tracks are built at -4 dB; the part's level is relative to that
+            self.assertAlmostEqual(vols["Matt · ⚠ Bass"], base * 0.50118723, places=5)
+            self.assertTrue(all(v in (1.0, base) for n, v in vols.items() if n != "Matt · ⚠ Bass"), vols)

@@ -223,11 +223,11 @@ function mutate(fn) {
 function pushHist(before) { S.hist.push(before); S.fut = []; changed(); }
 function undo() {
   if (!S.hist.length) return;
-  S.fut.push(JSON.stringify(S.song)); S.song = JSON.parse(S.hist.pop()); fixRefs(); changed();
+  const prev = S.song; S.fut.push(JSON.stringify(S.song)); S.song = JSON.parse(S.hist.pop()); fixRefs(); changed(); volDiff(prev);
 }
 function redo() {
   if (!S.fut.length) return;
-  S.hist.push(JSON.stringify(S.song)); S.song = JSON.parse(S.fut.pop()); fixRefs(); changed();
+  const prev = S.song; S.hist.push(JSON.stringify(S.song)); S.song = JSON.parse(S.fut.pop()); fixRefs(); changed(); volDiff(prev);
 }
 function fixRefs() {
   if (!S.song.lineups[S.lineupId]) S.lineupId = Object.keys(S.song.lineups)[0];
@@ -480,6 +480,60 @@ function laneGroups(parts) {
   return out;
 }
 
+// ---------- part levels (song.json part.gain_db; becomes the track's mixer volume when the set is built)
+const VOL_KNEE = 0.8;                                           // fader position of 0 dB: most of the travel is below unity, like a mixer
+const volDb = (f) => (f <= VOL_KNEE ? -60 * (1 - f / VOL_KNEE) ** 2 : ((f - VOL_KNEE) / (1 - VOL_KNEE)) * 6);
+const volPos = (db) => (db >= 0 ? VOL_KNEE + ((1 - VOL_KNEE) * Math.min(db, 6)) / 6 : VOL_KNEE * (1 - Math.sqrt(Math.min(60, -db) / 60)));
+const partDb = (p) => (typeof p.gain_db === 'number' && Number.isFinite(p.gain_db) ? clamp(p.gain_db, -60, 6) : 0);
+const fmtDb = (db) => (db <= -59.5 ? '−∞' : `${db > 0.04 ? '+' : db < -0.04 ? '−' : ''}${Math.abs(db).toFixed(1)}`);
+const volBar = (p) => {
+  const db = partDb(p);
+  return `<div class="vol ${db ? 'set' : ''}" data-vol="${esc(p.id)}" role="slider" tabindex="0" aria-label="${esc(p.name)} level" aria-valuemin="-60" aria-valuemax="6" aria-valuenow="${db}"
+    data-tip="Level: ${fmtDb(db)} dB&#10;Drag to set it · double-click for 0 dB · arrow keys nudge&#10;Applies to the Live set the next time you Build, and to the preview now"><i style="width:${(volPos(db) * 100).toFixed(1)}%"></i><b></b><span>${db ? fmtDb(db) : ''}</span></div>`;
+};
+function volPaint(bar, db) {
+  bar.classList.toggle('set', !!db); bar.setAttribute('aria-valuenow', db);
+  bar.firstElementChild.style.width = (volPos(db) * 100).toFixed(1) + '%';
+  bar.lastElementChild.textContent = db ? fmtDb(db) : '';
+  bar.dataset.tip = bar.dataset.tip.replace(/^Level: [^\n]*/, `Level: ${fmtDb(db)} dB`);
+}
+let volT = 0; const volPids = new Set();
+function volPush(pid) {                       // the project has the change; if this song's set is open in Live, move its fader too (throttled while dragging)
+  volPids.add(pid); if (volT) return;
+  volT = setTimeout(async () => {
+    volT = 0; const pids = [...volPids]; volPids.clear();
+    for (const id of pids) {
+      const p = S.song && partById(id); if (!p) continue;
+      try {
+        const r = await api('POST', '/live/level', { slug: S.slug, lineup_id: S.lineupId, part: id, db: partDb(p) });
+        $(`.vol[data-vol="${CSS.escape(id)}"]`)?.classList.toggle('live', !!r.applied);
+      } catch { /* Live isn't running: the level is in the project for the next Build */ }
+    }
+  }, 60);
+}
+function volDiff(prev) {                      // undo / redo: move Live's faders for whatever levels just changed
+  for (const p of S.song.parts) { const o = prev.parts.find((x) => x.id === p.id); if (o && partDb(o) !== partDb(p)) volPush(p.id); }
+}
+function volDrag(bar, ev) {
+  const p = partById(bar.dataset.vol); if (!p) return;
+  const before = JSON.stringify(S.song);
+  const at = (e) => {
+    const r = bar.getBoundingClientRect(), f = clamp((e.clientX - r.left) / r.width, 0, 1);
+    let db = Math.round(volDb(f) * 2) / 2;                     // half-dB steps
+    if (Math.abs(db) <= 0.5) db = 0;                          // magnet at unity
+    return f <= 0.005 ? -60 : db;
+  };
+  const set = (e) => { const db = at(e); if (db === 0) delete p.gain_db; else p.gain_db = db; volPaint(bar, db); PV.setGains(pvGain); volPush(p.id); };
+  set(ev);
+  const move = (e) => set(e);
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    if (JSON.stringify(S.song) !== before) pushHist(before);
+    volPush(p.id);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+}
+
 // ---------- Arrange view
 const VIEWS = {};
 VIEWS.arrange = {
@@ -575,6 +629,7 @@ VIEWS.arrange = {
           ${whoBtn(p)}
           <span class="sm" data-tip="${esc(smTip)}"><button class="smb ${S.pv.solo.has(p.id) ? 'on' : ''}" data-act="solo" data-part="${esc(p.id)}" tabindex="-1" aria-label="Solo ${esc(p.name)}">S</button><button class="smb m ${S.pv.mute.has(p.id) ? 'on' : ''}" data-act="mute" data-part="${esc(p.id)}" tabindex="-1" aria-label="Mute ${esc(p.name)}">M</button></span>
           ${chip(lt, `draggable="true" data-drag-t="${lt}" data-act="tmenu" data-part="${esc(p.id)}" data-tip-rich="chip" data-t="${lt}"`)}
+          ${volBar(p)}
         </div>
         <div class="lane" style="width:${W}px">${cells}</div></div>`;
       return;
@@ -856,7 +911,9 @@ function pvGain(pid) {
   if (pid === '_cues') return S.pv.cues ? S.pv.cuesVol : 0;
   if (pid === '_mix') return 1;
   if (S.pv.mute.has(pid)) return 0;
-  return S.pv.solo.size && !S.pv.solo.has(pid) ? 0 : 1;
+  if (S.pv.solo.size && !S.pv.solo.has(pid)) return 0;
+  const p = S.song && partById(pid);
+  return p ? 10 ** (partDb(p) / 20) : 1;
 }
 
 let pvTok = 0;
@@ -2567,6 +2624,15 @@ function wire() {
     const ph = ev.target.closest('.ph[data-part]');
     if (ph) highlight(ph.dataset.part, null);
   });
+  main.addEventListener('keydown', (ev) => {
+    const vb = ev.target.closest?.('.vol'); const p = vb && partById(vb.dataset.vol);
+    if (!p || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'].includes(ev.key)) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const before = JSON.stringify(S.song), step = ev.shiftKey ? 0.5 : 1;
+    const db = ev.key === 'Home' ? 0 : clamp(Math.round((partDb(p) + (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown' ? -step : step)) * 2) / 2, -60, 6);
+    if (db === 0) delete p.gain_db; else p.gain_db = db;
+    volPaint(vb, db); PV.setGains(pvGain); pushHist(before); volPush(p.id);
+  });
   main.addEventListener('contextmenu', (ev) => {
     const sec = ev.target.closest('.sec'), cell = ev.target.closest('.cell'), ph = ev.target.closest('.ph[data-part]'), crd = ev.target.closest('.card');
     if (sec) { ev.preventDefault(); sectionMenu(sec.dataset.sid, ev.clientX, ev.clientY, beatAt($('#sec-lane'), ev.clientX)); }
@@ -2578,6 +2644,18 @@ function wire() {
     }
   });
   main.addEventListener('pointerdown', (ev) => {
+    const vb = ev.target.closest('.vol');
+    if (vb && ev.button === 0) {
+      ev.preventDefault(); ev.stopPropagation(); vb.focus();
+      const now = performance.now(), p = partById(vb.dataset.vol);
+      if (S.lastVol && S.lastVol.el === vb && now - S.lastVol.t < 350) {      // a quick second press = double-click: back to 0 dB
+        S.lastVol = null;
+        if (p && partDb(p) !== 0) { const before = JSON.stringify(S.song); delete p.gain_db; volPaint(vb, 0); PV.setGains(pvGain); pushHist(before); volPush(p.id); }
+        return;
+      }
+      S.lastVol = { el: vb, t: now };
+      volDrag(vb, ev); return;
+    }
     const b = ev.target.closest('.bound'); if (b && ev.button === 0) { startBoundaryDrag(b, ev); return; }
     // ruler, group rows and the playhead itself: press or drag to move the playhead (playback jumps when you let go)
     if (ev.button !== 0 || !ev.target.closest('#ruler, .trow.gh .lane, #playhead')) return;

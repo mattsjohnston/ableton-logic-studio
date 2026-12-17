@@ -827,3 +827,14 @@ html[data-theme="dark"] .body { background: transparent; }
 
 .mt-over, .mt-over i { cursor: ew-resize; }
 .mt-over { touch-action: none; }
+
+/* ---- per-part level bar: lives on the bottom edge of the part's label cell ---- */
+.ph .vol { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; cursor: ew-resize; touch-action: none; outline-offset: -2px; }
+.ph .vol i { position: absolute; left: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--faint) 32%, transparent); transition: height .08s; pointer-events: none; }
+.ph .vol b { position: absolute; left: 80%; bottom: 0; width: 1px; height: 5px; background: #ffffff40; pointer-events: none; }
+.ph .vol.set i { background: color-mix(in srgb, var(--accent) 75%, transparent); }
+.ph .vol span { position: absolute; right: 6px; bottom: 4px; font: 9px var(--dot); letter-spacing: .04em; color: var(--accent); opacity: 0; pointer-events: none; transition: opacity .1s; }
+.ph .vol.set span, .ph .vol:hover span, .ph .vol:focus-visible span { opacity: 1; }
+.ph .vol:hover i, .ph .vol:focus-visible i { height: 7px; }
+
+.ph .vol.live span { color: var(--ok); }

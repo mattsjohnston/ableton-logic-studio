@@ -164,3 +164,16 @@ Checked against a running Live, restoring every value afterwards:
 - `available_input_routing_types` lists the MIDI sources Live sees (`All Ins`, `Computer Keyboard`, other MIDI tracks, `No Input`); `available_input_routing_channels` lists `All Channels`, `Ch. 1` to `Ch. 16`.
 - **Not tested:** a real USB keyboard appearing in the port list (none connected on this Mac), and writing `input_routing_channel`. Rack key ranges are still untested in Live.
 - Exposed in the app as `GET /api/live/ports`; the Band page's MIDI port field offers what Live sees.
+
+
+## How an edit reaches Live (the rule)
+Every change in the app is saved to the project (`song.json` / `band.json`), so the next Build includes it. When that song's set is already
+open in Live and the change *can* be pushed live, the app also pushes it over OSC at once, so you can keep tuning without rebuilding.
+Changes that can't (new treatments, section edits, lineups, instruments, MIDI) need a Build and reopen.
+
+| Change | Saved to project | Live while the set is open |
+|---|---|---|
+| Part level (`gain_db`, relative to the as-built level) | yes, built into the track volume | yes: `POST /api/live/level` -> `LiveLink.set_levels` |
+| Solo / mute | session | yes (existing mix endpoint) |
+| Sound alternates | yes | yes (existing) |
+| Treatments, sections, lineups, instruments, MIDI | yes | no: rebuild + reopen |
