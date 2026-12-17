@@ -1139,11 +1139,12 @@ function card(p) {
 
 VIEWS.lineup = {
   shell: () => `
-    <div class="toolbar">
-      <span class="lbl">Performers</span><div class="perf-toggles" id="perf-toggles"></div>
+    <div class="toolbar tools">
+      <span class="lbl">Players</span><div class="perf-toggles" id="perf-toggles"></div>
       <span class="sep"></span>
-      <button class="btn small" data-act="suggest">Suggest for N performers…</button>
-      <span class="hint">Drag parts onto a rig to play them live · back to Playback to unassign · shift-click or ⌘-click to pick several · focus a card and press a zone number</span>
+      <button class="btn small" data-act="suggest">Suggest a lineup…</button>
+      <span class="spacer" style="flex:1"></span>
+      <span class="hint how" tabindex="0" data-tip="How the board works&#10;Drag a part onto a player's rig to play it live&#10;Drag it back to Playback to unassign&#10;Shift-click or ⌘-click to pick several and drag them together&#10;Focus a card and press a zone number">How this works ⓘ</span>
     </div>
     <div class="board" id="board"></div>`,
   fill() {
