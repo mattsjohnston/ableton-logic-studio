@@ -973,6 +973,45 @@ class Handler(BaseHTTPRequestHandler):
             cands = []
         return max(cands, key=os.path.getmtime) if cands else os.path.join(proj, f"{t}.als")
 
+    def api_typing(self, body, LE):
+        """Musical typing into Live: start (aim the virtual keyboard at a part's track), note / cc / bend, stop (restore the track)."""
+        from lls import midi_out as MO
+        act = body.get("action")
+        num = lambda k, lo, hi: (lambda v: v if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi else self._bad(k))(body.get(k))
+        if act == "note":
+            MO.note(bool(body.get("on")), num("pitch", 0, 127), num("vel", 0, 127) if body.get("on") else 0)
+            return self.send_json(200, {"ok": True})
+        if act == "cc":
+            MO.cc(num("controller", 0, 127), num("value", 0, 127)); return self.send_json(200, {"ok": True})
+        if act == "bend":
+            MO.bend(num("value", 0, 16383)); return self.send_json(200, {"ok": True})
+        link = self._link()
+        if act == "stop":
+            MO.all_off()
+            try: link.typing_stop()
+            except OSError: pass
+            return self.send_json(200, {"ok": True})
+        if act != "start": raise ApiError(400, "action must be start, stop, note, cc or bend")
+        if not MO.available(): raise ApiError(503, f"virtual MIDI isn't available here: {MO.error()}")
+        snap = self._snap_connected()
+        slug, lid, pid = body.get("slug") or "", body.get("lineup_id") or "", body.get("part") or ""
+        info = self._live_song(slug)
+        if lid not in info["tracks"]: raise ApiError(400, f"no lineup {lid!r} in song")
+        names, by_part = info["tracks"][lid]
+        if not LE.same_names(names, snap["tracks"]): raise ApiError(409, "This song's set isn't the one open in Live. Open it from the Arrange transport (Engine: Live).")
+        want = by_part.get(pid) or []
+        idx = [i for i, n in enumerate(snap["tracks"]) if n in want]
+        if not idx: raise ApiError(400, "That part has no track in Live (nothing plays it from the laptop or a live rig).")
+        try: i = link.typing_start(idx)
+        except LookupError:
+            raise ApiError(409, f"Live doesn't list “{MO.PORT_NAME}” yet. In Live: Settings → Link, Tempo & MIDI → turn on Track for the input “{MO.PORT_NAME}”.")
+        except ValueError: raise ApiError(400, "That part is an audio track, so there's no instrument to play. Pick a MIDI part.")
+        MO.all_off()
+        return self.send_json(200, {"ok": True, "track": snap["tracks"][i], "index": i})
+
+    def _bad(self, k):
+        raise ApiError(400, f"{k} is missing or out of range")
+
     def api_live(self, method, what):
         from lls import live_engine as LE
         if what == "status" and method == "GET":
@@ -988,6 +1027,12 @@ class Handler(BaseHTTPRequestHandler):
                                     "lineup_match": LE.same_names(names, snap["tracks"]),
                                     "parts": {pid: [n for n in ns if n in have] for pid, ns in by_part.items()}}
             return self.send_json(200, snap)
+        if what == "typing" and method == "GET":   # is the virtual keyboard there, and does Live list it?
+            from lls import midi_out as MO
+            self._snap_connected()
+            ports, _ = self._link().midi_inputs()
+            return self.send_json(200, {"available": MO.available(), "error": MO.error(), "port": MO.PORT_NAME,
+                                        "live_sees": MO.PORT_NAME in ports})
         if what == "ports" and method == "GET":   # what Live can route MIDI from, to fill the Band page's port picker
             self._snap_connected()
             ports, chans = self._link().midi_inputs()
@@ -995,6 +1040,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"ports": [p for p in ports if p not in skip and not p[:1].isdigit()], "all": ports, "channels": chans})
         if method != "POST": raise ApiError(405, "method not allowed")
         body = self.body()
+        if what == "typing":
+            return self.api_typing(body, LE)
         if what == "stop":
             self._snap_connected(); self._link().stop()
             return self.send_json(200, {"ok": True})

@@ -597,7 +597,8 @@ VIEWS.arrange = {
 
 
 // ---------- musical typing: a floating on-screen keyboard played with the computer keys (like Logic's)
-const MT = { open: pref.get('mt.open', false), col: pref.get('mt.col', false), pos: pref.get('mt.pos', null), base: 48, vel: 98, bend: 0, mod: 0, sus: false, keys: new Map(), el: null };
+const MT = { open: pref.get('mt.open', false), col: pref.get('mt.col', false), pos: pref.get('mt.pos', null), base: 48, vel: 98, bend: 0, mod: 0, sus: false, keys: new Map(), el: null, tok: 0,
+  snd: pref.get('mt.snd', 'browser'), live: null, msg: '' };   // snd: 'browser' synth or 'live' (the selected part's real instrument in Ableton)
 const MT_WHITE = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', "'"];
 const MT_WSEMI = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17];
 const MT_BLACK = [['w', 1, 0], ['e', 3, 1], ['t', 6, 3], ['y', 8, 4], ['u', 10, 5], ['o', 13, 7], ['p', 15, 8]];   // key, semitones, sits right of this white key
@@ -616,6 +617,9 @@ function mtBuild() {
     <div class="mt-bar"><button class="mt-btn" data-mt="close" aria-label="Close musical typing" data-tip="Close&#10;⌘K">✕</button><b>Musical Typing</b><button class="mt-btn" data-mt="collapse" aria-label="Collapse" data-tip="Collapse / expand">▾</button></div>
     <div class="mt-body">
       <div class="mt-over" id="mt-over" data-tip="Where the keys are&#10;Z / X move the whole keyboard an octave"><i id="mt-win"></i></div>
+      <div class="mt-snd"><span class="mt-l">Sound</span>
+        <div class="seg" role="group" aria-label="Sound"><button data-mt="snd-browser" aria-pressed="true" data-tip="Browser synth&#10;A simple built-in sound, works anywhere">Browser</button><button data-mt="snd-live" aria-pressed="false" data-tip="Live&#10;Plays the selected part's real instrument in Ableton Live (the set must be open in Live)">Live</button></div>
+        <span class="mt-tgt" id="mt-tgt"></span></div>
       <div class="mt-top"><span class="mt-l">Pitch Bend: <b id="mt-bend">0</b></span><div class="mt-nums">${num}</div><span class="mt-l">Modulation</span></div>
       <div class="mt-mid"><div class="mt-f sus" data-k="tab"><b>sustain</b><i>tab</i></div><div class="mt-keys" style="width:${MT_WHITE.length * W}px">${white}${black}</div></div>
       <div class="mt-bot"><span class="mt-l">Octave: <b id="mt-oct"></b></span>
@@ -626,7 +630,13 @@ function mtBuild() {
   document.body.appendChild(d); MT.el = d;
   d.addEventListener('pointerdown', (ev) => {
     const btn = ev.target.closest('[data-mt]');
-    if (btn) { if (btn.dataset.mt === 'close') mtToggle(false); else { MT.col = !MT.col; pref.set('mt.col', MT.col); mtPaint(); } return; }
+    if (btn) {
+      const a = btn.dataset.mt;
+      if (a === 'close') mtToggle(false);
+      else if (a === 'snd-browser' || a === 'snd-live') mtSetSound(a === 'snd-live' ? 'live' : 'browser');
+      else { MT.col = !MT.col; pref.set('mt.col', MT.col); mtPaint(); }
+      return;
+    }
     const key = ev.target.closest('[data-k]');
     if (key) { ev.preventDefault(); key.setPointerCapture(ev.pointerId); mtPress(key.dataset.k, 'mouse'); const up = () => { mtRelease(key.dataset.k, 'mouse'); key.removeEventListener('pointerup', up); key.removeEventListener('pointercancel', up); }; key.addEventListener('pointerup', up); key.addEventListener('pointercancel', up); return; }
     const bar = ev.target.closest('.mt-bar');
@@ -650,32 +660,66 @@ function mtPaint() {
   $('#mt-bend').textContent = MT.bend; $('#mt-oct').textContent = mtName(MT.base); $('#mt-vel').textContent = MT.vel;
   $('#mt-win').style.cssText = `left:${(MT.base / 128) * 100}%;width:${(18 / 128) * 100}%`;
   for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) d.querySelector(`.mt-f[data-k="${n}"]`).classList.toggle('on', n === 1 ? MT.bend < 0 : n === 2 ? MT.bend > 0 : n === 3 ? MT.mod === 0 : MT.mod >= MT_MODS[n - 1]);
+  for (const b of $$('#mtype [data-mt^=snd-]')) b.setAttribute('aria-pressed', String(b.dataset.mt === 'snd-' + MT.snd));
+  const tg = $('#mt-tgt'); if (tg) { tg.textContent = MT.snd === 'live' ? MT.msg : 'browser synth'; tg.classList.toggle('bad', MT.snd === 'live' && !MT.live); }
   const bt = $('#mtype-btn'); if (bt) bt.setAttribute('aria-pressed', String(MT.open));
 }
-function mtSync() { const on = MT.open && SONG_VIEWS.has(S.view) && !!S.song; mtBuild(); MT.el.hidden = !on; if (on) { mtPlace(); mtPaint(); } else mtAllOff(); const bt = $('#mtype-btn'); if (bt) bt.setAttribute('aria-pressed', String(MT.open)); }
-function mtToggle(on = !MT.open) { MT.open = on; pref.set('mt.open', on); if (!on) mtAllOff(); mtSync(); }
-function mtAllOff() { MT.keys.clear(); PV.liveAllOff(); MT.sus = false; MT.bend = 0; MT.mod = 0; if (MT.el) for (const e of $$('#mtype .on')) e.classList.remove('on'); }
+function mtSync() { const on = MT.open && SONG_VIEWS.has(S.view) && !!S.song; mtBuild(); MT.el.hidden = !on; if (on) { mtPlace(); mtPaint(); if (MT.snd === 'live' && !MT.live) mtLiveStart(); } else { mtAllOff(); mtLiveStop(); } const bt = $('#mtype-btn'); if (bt) bt.setAttribute('aria-pressed', String(MT.open)); }
+function mtToggle(on = !MT.open) { MT.open = on; pref.set('mt.open', on); if (!on) { mtAllOff(); mtLiveStop(); } mtSync(); }
+// Live sound: notes go to the app's virtual keyboard, which Live plays on the selected part's track
+let mtQ = Promise.resolve();
+const mtSend = (m) => { mtQ = mtQ.then(() => fetch('/api/live/typing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m), keepalive: true }).catch(() => {})); };
+const mtIsLive = () => MT.snd === 'live' && !!MT.live;
+function mtSetSound(snd) {
+  if (snd === MT.snd) return;
+  mtAllOff(); if (snd === 'browser') mtLiveStop();
+  MT.snd = snd; pref.set('mt.snd', snd); MT.msg = '';
+  if (snd === 'live') mtLiveStart(); else mtPaint();
+}
+async function mtLiveStart() {
+  const part = S.highlight?.part;
+  if (!S.song) return;
+  if (!part) { await mtLiveStop(); MT.msg = 'Click a part’s name to pick its sound'; mtPaint(); return; }
+  if (MT.live?.part === part) return;
+  MT.msg = 'Connecting to Live…'; mtPaint();
+  const tok = ++MT.tok;
+  try {
+    const r = await api('POST', '/live/typing', { action: 'start', slug: S.slug, lineup_id: S.lineupId, part });
+    if (tok !== MT.tok || MT.snd !== 'live') { if (MT.snd !== 'live') api('POST', '/live/typing', { action: 'stop' }).catch(() => {}); return; }
+    MT.live = { part, track: r.track }; MT.msg = '→ ' + r.track;
+  } catch (e) { MT.live = null; MT.msg = e.message; }
+  mtPaint();
+}
+async function mtLiveStop() {
+  MT.tok++;
+  if (!MT.live) return;
+  MT.live = null; MT.msg = '';
+  try { await api('POST', '/live/typing', { action: 'stop' }); } catch { /* Live gone */ }
+}
+function mtRetarget() { if (MT.open && MT.snd === 'live' && MT.el && !MT.el.hidden && MT.live?.part !== (S.highlight?.part || null)) { mtAllOff(); mtLiveStop().then(mtLiveStart); } }
+function mtAllOff() { MT.keys.clear(); PV.liveAllOff(); if (MT.live) { mtSend({ action: 'cc', controller: 123, value: 0 }); mtSend({ action: 'cc', controller: 64, value: 0 }); mtSend({ action: 'bend', value: 8192 }); } MT.sus = false; MT.bend = 0; MT.mod = 0; if (MT.el) for (const e of $$('#mtype .on')) e.classList.remove('on'); }
 const mtEl = (k) => MT.el?.querySelector(`[data-k="${CSS.escape(k)}"]`);
 function mtPress(k, src) {
   const id = k + src; if (MT.keys.has(id)) return;
   const wi = MT_WHITE.indexOf(k), bi = MT_BLACK.findIndex((b) => b[0] === k);
   if (wi >= 0 || bi >= 0) {
     const pitch = clamp(MT.base + (wi >= 0 ? MT_WSEMI[wi] : MT_BLACK[bi][1]), 0, 127);
-    MT.keys.set(id, pitch); PV.liveOn(pitch, MT.vel / 127);
-  } else if (k === 'z' || k === 'x') { PV.liveAllOff(); MT.keys.clear(); MT.base = clamp(MT.base + (k === 'x' ? 12 : -12), 0, 108); mtPaint(); MT.keys.set(id, -1); }
+    MT.keys.set(id, pitch);
+    if (mtIsLive()) mtSend({ action: 'note', on: true, pitch, vel: MT.vel }); else PV.liveOn(pitch, MT.vel / 127);
+  } else if (k === 'z' || k === 'x') { PV.liveAllOff(); if (MT.live) mtSend({ action: 'cc', controller: 123, value: 0 }); MT.keys.clear(); MT.base = clamp(MT.base + (k === 'x' ? 12 : -12), 0, 108); mtPaint(); MT.keys.set(id, -1); }
   else if (k === 'c' || k === 'v') { MT.vel = clamp(MT.vel + (k === 'v' ? 8 : -8), 1, 127); mtPaint(); MT.keys.set(id, -1); }
-  else if (k === 'tab') { MT.sus = true; PV.liveSustain(true); MT.keys.set(id, -1); }
-  else if (k === '1' || k === '2') { MT.bend = k === '2' ? 2 : -2; PV.liveBend(MT.bend); mtPaint(); MT.keys.set(id, -1); }
-  else if (/^[3-8]$/.test(k)) { MT.mod = MT_MODS[+k - 1]; PV.liveMod(MT.mod); mtPaint(); MT.keys.set(id, -1); }
+  else if (k === 'tab') { MT.sus = true; if (mtIsLive()) mtSend({ action: 'cc', controller: 64, value: 127 }); else PV.liveSustain(true); MT.keys.set(id, -1); }
+  else if (k === '1' || k === '2') { MT.bend = k === '2' ? 2 : -2; if (mtIsLive()) mtSend({ action: 'bend', value: 8192 + MT.bend * 2048 }); else PV.liveBend(MT.bend); mtPaint(); MT.keys.set(id, -1); }
+  else if (/^[3-8]$/.test(k)) { MT.mod = MT_MODS[+k - 1]; if (mtIsLive()) mtSend({ action: 'cc', controller: 1, value: Math.round((MT.mod / 90) * 127) }); else PV.liveMod(MT.mod); mtPaint(); MT.keys.set(id, -1); }
   else return;
   mtEl(k)?.classList.add('on');
 }
 function mtRelease(k, src) {
   const id = k + src, pitch = MT.keys.get(id); if (pitch === undefined) return;
   MT.keys.delete(id);
-  if (pitch >= 0) PV.liveOff(pitch);
-  else if (k === 'tab') { MT.sus = false; PV.liveSustain(false); }
-  else if (k === '1' || k === '2') { MT.bend = 0; PV.liveBend(0); mtPaint(); }
+  if (pitch >= 0) { if (mtIsLive()) mtSend({ action: 'note', on: false, pitch }); else PV.liveOff(pitch); }
+  else if (k === 'tab') { MT.sus = false; if (mtIsLive()) mtSend({ action: 'cc', controller: 64, value: 0 }); else PV.liveSustain(false); }
+  else if (k === '1' || k === '2') { MT.bend = 0; if (mtIsLive()) mtSend({ action: 'bend', value: 8192 }); else PV.liveBend(0); mtPaint(); }
   if (!(k === '3' || /^[4-8]$/.test(k))) mtEl(k)?.classList.remove('on');
 }
 function mtKey(ev, down) {
@@ -2363,7 +2407,7 @@ function onIoChange(el) {
 function highlight(part, section) {
   const same = S.highlight && S.highlight.part === (part || null) && S.highlight.section === (section || null);
   S.highlight = same ? null : { part: part || null, section: section || null };
-  renderMain();
+  renderMain(); mtRetarget();
   if (!S.highlight) return;
   const target = part ? $(`.trow[data-part="${CSS.escape(part)}"], .card[data-part="${CSS.escape(part)}"]`)
     : section ? $(`.sec[data-sid="${CSS.escape(section)}"]`) : null;
@@ -2646,6 +2690,7 @@ function wire() {
   document.addEventListener('keydown', onKey);
   document.addEventListener('keyup', (ev) => { if (ev.key === 'Alt') document.body.classList.remove('alt'); if (MT.el && !MT.el.hidden) mtKey(ev, false); });
   addEventListener('blur', () => { document.body.classList.remove('alt'); mtAllOff(); });
+  addEventListener('pagehide', () => { if (MT.live) navigator.sendBeacon('/api/live/typing', new Blob([JSON.stringify({ action: 'stop' })], { type: 'application/json' })); });
   addEventListener('beforeunload', (ev) => { if (dirty() || bandDirty() || slDirty()) { ev.preventDefault(); ev.returnValue = ''; } });
   let raf = 0;
   new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (S.song && S.view === 'arrange' && $('#tl')) VIEWS.arrange.fill(); }); }).observe(main);
@@ -2760,7 +2805,7 @@ function onKey(ev) {
     return;
   }
   if (card && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); $('.chip', card).click(); return; }
-  if (ev.key === 'Escape') { S.selSec = null; S.highlight = null; S.sel.clear(); renderMain(); return; }
+  if (ev.key === 'Escape') { S.selSec = null; S.highlight = null; S.sel.clear(); renderMain(); mtRetarget(); return; }
   if (S.view !== 'arrange') return;
   if (ev.key === ' ' && !ev.target.closest?.('button, a')) { ev.preventDefault(); tpToggle(); return; }
   if (ev.key === 'Home') { ev.preventDefault(); onAct('pv-zero', document.body); return; }

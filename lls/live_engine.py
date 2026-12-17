@@ -115,6 +115,7 @@ class LiveLink:
         self.client, self.lock = None, threading.RLock()
         self.scenes = self.tracks = None; self.names_at = 0.0
         self.slot, self.loop_starts, self.loop = None, {}, None
+        self.typing = None       # musical typing target (see typing_start)
 
     def _c(self):
         if self.client is None: self.client = self.factory()   # LiveBusy propagates to the caller
@@ -192,6 +193,48 @@ class LiveLink:
             c = self._c()
             names = c.track_names()
             return c.midi_inputs(len(names))
+
+    # ---- musical typing: aim the app's virtual keyboard ("LLS Typing") at one MIDI track ----
+    TYPING_PORT = "LLS Typing"
+
+    def typing_start(self, indexes):
+        """Make the first MIDI track in `indexes` listen to the virtual keyboard (input = LLS Typing, armed, monitor In),
+        remembering how it was set so typing_stop can put it back. Returns that track's index.
+        ValueError: none of them is a MIDI track; LookupError: Live doesn't list the virtual port yet (its Track switch is off)."""
+        with self.lock:
+            c = self._c()
+            self.typing_stop()
+            seen_midi = False
+            for i in indexes:
+                types = c.query("/live/track/get/available_input_routing_types", int(i), timeout=2.0)
+                if not types or "All Ins" not in types[1:]: continue          # audio track
+                seen_midi = True
+                if self.TYPING_PORT not in types[1:]: continue
+                last = lambda addr: (c.query(addr, int(i), timeout=1.0) or (None, None))[-1]
+                self.typing = {"track": int(i), "arm": last("/live/track/get/arm"), "mon": last("/live/track/get/current_monitoring_state"),
+                               "type": last("/live/track/get/input_routing_type"), "chan": last("/live/track/get/input_routing_channel")}
+                chans = c.query("/live/track/get/available_input_routing_channels", int(i), timeout=1.0) or ()
+                c.send("/live/track/set/input_routing_type", int(i), self.TYPING_PORT)
+                time.sleep(0.12)
+                if "All Channels" in chans[1:]: c.send("/live/track/set/input_routing_channel", int(i), "All Channels")
+                c.send("/live/track/set/arm", int(i), 1)
+                c.send("/live/track/set/current_monitoring_state", int(i), 0)       # In
+                return int(i)
+            raise LookupError(self.TYPING_PORT) if seen_midi else ValueError("not a MIDI track")
+
+    def typing_stop(self):
+        """Put the track back the way it was (input, arm, monitoring)."""
+        with self.lock:
+            t, self.typing = getattr(self, "typing", None), None
+            if not t: return None
+            c, i = self._c(), t["track"]
+            if t["type"] is not None:
+                c.send("/live/track/set/input_routing_type", i, str(t["type"]))
+                time.sleep(0.12)
+                if t["chan"] is not None: c.send("/live/track/set/input_routing_channel", i, str(t["chan"]))
+            if t["mon"] is not None: c.send("/live/track/set/current_monitoring_state", i, int(t["mon"]))
+            if t["arm"] is not None: c.send("/live/track/set/arm", i, int(t["arm"]))
+            return i
 
     def set_mute(self, pairs):
         """[(track index, muted)]: mute only, solo is left alone (the Stage Deck pads)."""

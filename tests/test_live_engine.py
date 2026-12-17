@@ -31,6 +31,7 @@ class FakeLive:
         self.tempo, self.playing, self.slot, self.launched_at = 100.0, False, -1, None
         self.mute, self.solo, self.log = {}, {}, []
         self.slots, self.arm, self.inputs = {}, {}, {}   # clip slots {(track, row): {has, status 0/1/2, trig}}, arms, "Audio From"
+        self.ports, self.audio, self.mon, self.ichan = ["Computer Keyboard", "Impulse (MIDI)"], set(), {}, {}   # MIDI ports Live lists, audio-track indexes, monitoring, input channel
         self.loop_start = lambda t, c: 8.0 * c
         self.running = True
         self.th = threading.Thread(target=self.run, daemon=True); self.th.start()
@@ -58,7 +59,13 @@ class FakeLive:
             elif a == "/live/song/get/current_song_time": self.reply(a, self.beats())
             elif a == "/live/song/get/scenes/name": self.reply(a, *self.scenes)
             elif a == "/live/song/get/track_names": self.reply(a, *self.tracks)
-            elif a == "/live/track/get/available_input_routing_types": self.reply(a, p[0], "All Ins", "Computer Keyboard", "Impulse (MIDI)", "No Input")
+            elif a == "/live/track/get/available_input_routing_types": self.reply(a, p[0], *(["Ext. In"] if p[0] in self.audio else ["All Ins", *self.ports, "No Input"]))
+            elif a == "/live/track/get/arm": self.reply(a, p[0], int(self.arm.get(p[0], 0)))
+            elif a == "/live/track/get/current_monitoring_state": self.reply(a, p[0], self.mon.get(p[0], 1))
+            elif a == "/live/track/set/current_monitoring_state": self.mon[p[0]] = p[1]
+            elif a == "/live/track/get/input_routing_type": self.reply(a, p[0], self.inputs.get(p[0], "All Ins"))
+            elif a == "/live/track/get/input_routing_channel": self.reply(a, p[0], self.ichan.get(p[0], "All Channels"))
+            elif a == "/live/track/set/input_routing_channel": self.ichan[p[0]] = p[1]
             elif a == "/live/track/get/available_input_routing_channels": self.reply(a, p[0], "All Channels", "Ch. 1", "Ch. 2")
             elif a == "/live/track/get/playing_slot_index": self.reply(a, p[0], self.slot)
             elif a == "/live/track/get/fired_slot_index": self.reply(a, p[0], -1)
@@ -231,6 +238,43 @@ class Api(unittest.TestCase):
         self.assertEqual(r["song"]["parts"]["vox"], ["Vocal (live: Matt)", "Vox (backing)"])
         st, r = self.req("GET", "/api/live/status?slug=tiny-song&lineup=default")
         self.assertTrue(r["song"]["scenes_match"]); self.assertFalse(r["song"]["lineup_match"])
+
+    def test_musical_typing_aims_a_track_and_puts_it_back(self):
+        from lls import midi_out as MO
+        sent = []
+        patches = [mock.patch.object(MO, "available", return_value=True), mock.patch.object(MO, "note", side_effect=lambda *a: sent.append(("note",) + a)),
+                   mock.patch.object(MO, "cc", side_effect=lambda *a: sent.append(("cc",) + a)), mock.patch.object(MO, "bend", side_effect=lambda *a: sent.append(("bend",) + a))]
+        for p in patches: p.start()
+        try:
+            self.fake.ports = ["Computer Keyboard", "Impulse (MIDI)"]
+            body = {"action": "start", "slug": "tiny-song", "lineup_id": "live", "part": "bass"}
+            st, r = self.req("POST", "/api/live/typing", body)                       # Live doesn't list the virtual port yet
+            self.assertEqual(st, 409); self.assertIn("Track", r["error"])
+            self.fake.ports.append("LLS Typing")
+            idx = [i for i, n in enumerate(self.tracks_live) if n in self.by_part["bass"]][0]
+            self.fake.arm[idx], self.fake.mon[idx], self.fake.inputs[idx] = 0, 1, "Impulse (MIDI)"
+            st, r = self.req("POST", "/api/live/typing", body)
+            self.assertEqual(st, 200); self.assertEqual(r["index"], idx)
+            self.assertEqual((self.fake.inputs[idx], self.fake.arm[idx], self.fake.mon[idx]), ("LLS Typing", 1, 0))
+            self.assertEqual(self.req("POST", "/api/live/typing", {"action": "note", "on": True, "pitch": 60, "vel": 99})[0], 200)
+            self.assertEqual(self.req("POST", "/api/live/typing", {"action": "note", "on": False, "pitch": 60})[0], 200)
+            self.assertEqual(self.req("POST", "/api/live/typing", {"action": "cc", "controller": 64, "value": 127})[0], 200)
+            self.assertEqual(self.req("POST", "/api/live/typing", {"action": "bend", "value": 8192})[0], 200)
+            self.assertEqual(self.req("POST", "/api/live/typing", {"action": "note", "on": True, "pitch": 200})[0], 400)
+            self.assertIn(("note", True, 60, 99), sent); self.assertIn(("note", False, 60, 0), sent)
+            self.assertEqual(self.req("POST", "/api/live/typing", {"action": "stop"})[0], 200)
+            self.assertEqual((self.fake.inputs[idx], self.fake.arm[idx], self.fake.mon[idx]), ("Impulse (MIDI)", 0, 1))   # restored
+        finally:
+            for p in patches: p.stop()
+
+    def test_musical_typing_refuses_audio_tracks(self):
+        from lls import midi_out as MO
+        with mock.patch.object(MO, "available", return_value=True):
+            self.fake.ports = ["LLS Typing"]
+            self.fake.audio = set(range(len(self.tracks_live)))
+            try: st, r = self.req("POST", "/api/live/typing", {"action": "start", "slug": "tiny-song", "lineup_id": "live", "part": "vox"})
+            finally: self.fake.audio = set()
+            self.assertEqual(st, 400); self.assertIn("audio", r["error"])
 
     def test_fire_position_and_stop(self):
         st, r = self.req("POST", "/api/live/fire", {"slug": "tiny-song", "section_id": "s2"})
