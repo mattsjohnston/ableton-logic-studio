@@ -67,6 +67,7 @@ class FakeLive:
             elif a == "/live/scene/fire": self.playing, self.slot, self.launched_at = True, p[0], time.time()
             elif a == "/live/song/stop_playing": self.playing = False
             elif a == "/live/track/set/mute": self.mute[p[0]] = p[1]
+            elif a == "/live/track/get/mute": self.reply(a, p[0], int(self.mute.get(p[0], 0)))
             elif a == "/live/track/set/solo": self.solo[p[0]] = p[1]
             elif a == "/live/track/set/arm": self.arm[p[0]] = p[1]
             elif a == "/live/track/set/input_routing_type": self.inputs[p[0]] = p[1]

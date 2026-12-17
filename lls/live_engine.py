@@ -10,7 +10,7 @@ snapshot (AbletonOSC answers on Live's UI tick, ~100 ms, so everything is asked 
 import threading, time
 from collections import Counter
 
-from . import lineup as LU, loops as LP
+from . import lineup as LU, loops as LP, sounds as SN
 from .live_osc import Live, LiveBusy  # noqa: F401  (LiveBusy re-exported for the server)
 
 AUDIO_T, MIDI_T, KEYS_T, VOX_T = {"backing-audio", "audio-loop"}, {"midi-clip"}, {"live-midi", "live-looped"}, {"live-vocal", "live-guitar"}
@@ -63,6 +63,9 @@ def expected_tracks(song, band, lineup_id):
                 who, _ = live_rig(per, L)
                 n = f"{next((q.get('name') for q in band.get('performers', []) if q['id'] == who), None) or who} · {n}"
             parts_tracks.append(n); mine.append(n)
+            if L:   # muted alternates of a live keys part (lls.sounds), right after the main track
+                for k, a in enumerate(SN.alternates(part, song.get("_dir")), 1):
+                    parts_tracks.append(SN.alt_name(n, k, a["preset"])); mine.append(SN.alt_name(n, k, a["preset"]))
         if D: drum_groups.setdefault(live_rig(per, D), []).append(part["id"])
 
     inputs = []
@@ -195,6 +198,20 @@ class LiveLink:
         with self.lock:
             c = self._c()
             for i, on in pairs: c.set_track_mute(i, on)
+
+    # ---- sound alternates (lls.sounds) ----
+    def mute_states(self, indexes):
+        """[bool] mute flag per Live track index; Live not answering -> LiveBusy."""
+        with self.lock:
+            r = self._c().track_mutes(indexes)
+        if any(m is None for m in r): raise LiveBusy(0, "Live didn't answer")
+        return r
+
+    def set_sound(self, indexes, chosen):
+        """Variants of one part (Live track indexes, main first): unmute indexes[chosen], mute the rest."""
+        with self.lock:
+            c = self._c()
+            for k, i in enumerate(indexes): c.set_track_mute(i, k != chosen)
 
     def set_mix(self, plan):
         with self.lock:

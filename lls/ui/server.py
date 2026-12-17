@@ -724,6 +724,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(seg) == 2 and method == "DELETE": return self.api_delete_song(seg[1], d)
             if len(seg) == 3 and method == "GET" and seg[2] == "activity":
                 return self.send_json(200, song_activity(d, read_json(sp)))
+            if len(seg) == 3 and method == "POST" and seg[2] == "sound-copy":
+                return self.api_sound_copy(d, self.body())
             if len(seg) == 3 and method == "POST" and seg[2] in ("validate", "suggest", "build"):
                 return getattr(self, "api_" + seg[2])(d, sp, self.body())
             if len(seg) == 4 and method in ("GET", "HEAD") and seg[2] == "stem":
@@ -734,6 +736,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_cues(d, sp, method)
             if len(seg) == 3 and seg[2] == "package" and method == "POST":
                 return self.api_package_export(d, self.body())
+        if seg == ["sounds", "pool"] and method == "GET":   # every Analog Lab sound in any song: what a part can borrow as an alternate
+            from lls import sounds as SN
+            return self.send_json(200, [{k: v for k, v in x.items() if k != "state"} for x in SN.pool(self.songs_dir)])
         if seg == ["jobs"] and method == "GET":
             return self.send_json(200, [j.view(len(j.lines)) for j in self.jobs.all.values()])
         if seg[:1] == ["jobs"] and len(seg) == 2 and method == "GET":
@@ -1029,6 +1034,10 @@ class Handler(BaseHTTPRequestHandler):
                 solo, mute = body.get("solo") or [], body.get("mute") or []
                 if not all(isinstance(x, str) for x in list(solo) + list(mute)): raise ApiError(400, "solo/mute must be lists of part ids")
                 plan, unmapped = LE.mix_plan(snap["tracks"], info["tracks"][lid][1], solo, mute)
+            if not isinstance(body.get("tracks"), dict):
+                held = self._held_variants(body)   # sound alternates other than the chosen one stay muted
+                for t in plan:
+                    if t["index"] in held: t["mute"] = True
             self._link().set_mix(plan)
             return self.send_json(200, {"tracks": plan, "unmapped": unmapped})
         if what == "open":
@@ -1413,13 +1422,99 @@ class Handler(BaseHTTPRequestHandler):
             if names is None: raise ApiError(400, "no such part")
             idx = [i for i, n in enumerate(snap["tracks"] or []) if n in names]
             if not idx: raise ApiError(409, "that part has no track in the open set")
+            if not body.get("mute"):   # unmuting a part: its sound alternates other than the chosen one stay muted
+                held = self._held_variants(body)
+                idx = [i for i in idx if i not in held] or idx
             self._link().set_mute([(i, bool(body.get("mute"))) for i in idx])
             return self.send_json(200, {"ok": True, "tracks": len(idx)})
         if what in ("loops", "loop"):
             return self.api_stage_loops(method, what)
+        if what in ("sounds", "sound"):
+            return self.api_stage_sounds(method, what)
         raise ApiError(404, f"no route {method} /api/stage/{what}")
 
-    def _loop_lanes(self, args):
+    # ---- sound alternates (lls.sounds): flip between prepared sounds of a live keys part ----
+    def _sound_groups(self, args, only_who=None):
+        """(snap, [{"part", "name", "who", "idx": [Live track index | None per variant, main first], "labels", "key"}], remembered)
+        for the open set: the live keys parts that list alternates, optionally only one player's."""
+        from lls import sounds as SN
+        snap = self._snap_connected()
+        info = self._live_song(args.get("slug") or "")
+        lid = args.get("lineup") if args.get("lineup") in info["tracks"] else next(iter(info["tracks"]), None)
+        if not lid: return snap, [], {}
+        band = self._band({})
+        res = self._need_lineup().resolve(info["song"], band, lid)
+        nn, tracks, out = args.get("song_index"), snap["tracks"] or [], []
+        pre = f"{int(nn) + 1:02d} " if isinstance(nn, int) and not isinstance(nn, bool) else None   # a whole-show set prefixes "NN "
+        for pid, g in SN.groups(info["song"], band, res).items():
+            if only_who and g["who"] != only_who: continue
+            idx = []
+            for n in g["names"]:
+                cands = [n] + ([pre + n] if pre else [])
+                idx.append(next((tracks.index(c) for c in cands if c in tracks), None))
+            out.append({"part_id": pid, "name": g["part"], "who": g["who"], "idx": idx, "labels": g["labels"], "key": (args.get("slug"), lid, pid)})
+        return snap, out, self.show.setdefault("sound_pick", {})
+
+    def _held_variants(self, args):
+        """Live track indexes of alternates that are NOT the chosen sound of their part: whole-part mute/unmute must leave them muted."""
+        from lls import sounds as SN
+        try: snap, groups, picks = self._sound_groups(args)
+        except ApiError: return set()
+        held = set()
+        for g in groups:
+            here = [(k, i) for k, i in enumerate(g["idx"]) if i is not None]
+            if len(here) < 2: continue
+            mutes = self._link().mute_states([i for _, i in here])
+            by_k = dict(zip([k for k, _ in here], mutes))
+            act = SN.pick_active([by_k.get(k) for k in range(len(g["idx"]))], picks.get(g["key"], 0))
+            held |= {i for k, i in here if k != act}
+        return held
+
+    def api_stage_sounds(self, method, what):
+        from lls import live_engine as LE, sounds as SN
+        try:
+            if what == "sounds" and method == "GET":
+                q = dict(self.query)
+                if q.get("song_index", "").lstrip("-").isdigit(): q["song_index"] = int(q["song_index"])
+                else: q.pop("song_index", None)
+                who = q.get("who") or ""
+                self._own_only(who, "Those are another player's sounds.")
+                snap, groups, picks = self._sound_groups(q, only_who=who)
+                parts = []
+                for g in groups:
+                    here = [(k, i) for k, i in enumerate(g["idx"]) if i is not None]
+                    act, loaded = 0, bool(here)
+                    if here:
+                        mutes = self._link().mute_states([i for _, i in here]); by_k = dict(zip([k for k, _ in here], mutes))
+                        act = SN.pick_active([by_k.get(k) for k in range(len(g["idx"]))], picks.get(g["key"], 0))
+                        muted_all = all(by_k.values())
+                    else: muted_all = False
+                    parts.append({"part": g["part_id"], "name": g["name"], "active": act, "loaded": loaded, "muted": muted_all,
+                                  "variants": [{"k": k, "label": lb, "here": g["idx"][k] is not None} for k, lb in enumerate(g["labels"])]})
+                return self.send_json(200, {"parts": parts})
+            if what == "sound" and method == "POST":
+                self.need("instruments", "switch instruments")
+                body = self.body()
+                who = body.get("who") or ""
+                self._own_only(who, "That's another player's sound.")
+                snap, groups, picks = self._sound_groups(body, only_who=who)
+                g = next((x for x in groups if x["part_id"] == body.get("part")), None)
+                if g is None: raise ApiError(404, "No such sound switch for you in this song.")
+                k = body.get("k")
+                if not isinstance(k, int) or isinstance(k, bool) or not 0 <= k < len(g["idx"]): raise ApiError(400, "k must be a variant number")
+                if g["idx"][k] is None: raise ApiError(409, "That sound isn't in the open set: rebuild the song (Setlists / Load) to add it.")
+                here = [i for i in g["idx"] if i is not None]
+                self._link().set_sound(here, here.index(g["idx"][k]))
+                picks[g["key"]] = k
+                return self.send_json(200, {"ok": True, "active": k})
+        except LE.LiveBusy as e: raise ApiError(503, e.strerror or "Live didn't answer")
+        raise ApiError(404, f"no route {method} /api/stage/{what}")
+
+    def _own_only(self, who, msg):
+        if self.remote_key and self.member not in (None, "guest") and who != self.member and "song" not in self.perms():
+            raise ApiError(403, msg)
+
+    def _loop_lanes(self, args, choose=False):
         """(snap, who, [(k, live track index)], LOOPS row, source track name or None) for one player in the open set."""
         from lls import live_engine as LE, loops as LP
         self.need("loops", "use loops")
@@ -1439,9 +1534,27 @@ class Handler(BaseHTTPRequestHandler):
         src = None
         if want:
             nn = args.get("song_index")
+            if choose: want = self._chosen_sound(args, want, tracks) or want   # a part with sound alternates: record the one that sounds
             cands = [want] + ([f"{int(nn) + 1:02d} {want}"] if isinstance(nn, int) and not isinstance(nn, bool) else [])
             src = next((c for c in cands if c in tracks), None)
         return snap, who, lanes, row, src
+
+    def _chosen_sound(self, args, want, tracks):
+        """The Live track name of the sounding variant when `want` (a main track's name) is a part with sound alternates, else None."""
+        from lls import sounds as SN
+        try: snap, groups, picks = self._sound_groups(args)
+        except ApiError: return None
+        nn = args.get("song_index")
+        cands = [want] + ([f"{int(nn) + 1:02d} {want}"] if isinstance(nn, int) and not isinstance(nn, bool) else [])
+        main = next((tracks.index(c) for c in cands if c in tracks), None)
+        for g in groups:
+            if main is None or g["idx"][0] != main: continue
+            here = [(k, i) for k, i in enumerate(g["idx"]) if i is not None]
+            if len(here) < 2: return None
+            by_k = dict(zip([k for k, _ in here], self._link().mute_states([i for _, i in here])))
+            act = SN.pick_active([by_k.get(k) for k in range(len(g["idx"]))], picks.get(g["key"], 0))
+            return tracks[g["idx"][act]] if g["idx"][act] is not None else None
+        return None
 
     def api_stage_loops(self, method, what):
         from lls import live_engine as LE
@@ -1462,7 +1575,7 @@ class Handler(BaseHTTPRequestHandler):
                                                   for (k, _), s in zip(lanes, st)], "source": src})
         if what == "loop" and method == "POST":
             body = self.body()
-            _, who, lanes, row, src = self._loop_lanes(body)
+            _, who, lanes, row, src = self._loop_lanes(body, choose=True)
             k = body.get("k")
             lane = next((i for kk, i in lanes if kk == k), None)
             if row is None or lane is None: raise ApiError(409, "That loop lane isn't in the open set: rebuild the set (loops are on by default).")
@@ -1505,6 +1618,19 @@ class Handler(BaseHTTPRequestHandler):
         raise ApiError(404, f"no route {method} /api/access")
 
     # ---- preview audio ----
+    def api_sound_copy(self, d, body):
+        """Copy a pool sound into this song as the next alternate file of a part. The page then lists it in the part's
+        "alternates" and saves song.json the usual way, so unsaved edits are never overwritten from here."""
+        from lls import sounds as SN
+        pid, key = body.get("part"), body.get("key")
+        song = read_json(os.path.join(d, "song.json"))
+        part = next((p for p in song.get("parts", []) if p.get("id") == pid), None)
+        if part is None: raise ApiError(404, f"no part {pid!r}")
+        if (part.get("instrument") or {}).get("type") != "analoglab": raise ApiError(400, "only Analog Lab parts can have sound alternates")
+        src = next((x for x in SN.pool(self.songs_dir) if x["key"] == key), None)
+        if src is None: raise ApiError(404, "that sound isn't in any song any more")
+        return self.send_json(200, {"preset": src["preset"], "state": SN.copy_state(d, pid, src["state"])})
+
     def api_stem(self, d, song, pid):
         if pid == "_mix": rel = song.get("mix")
         else:

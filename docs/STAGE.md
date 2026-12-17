@@ -36,6 +36,16 @@ window, a runway of your parts, your keyboard with falling notes, pads, a tape d
   row, so a loop plays on through every section and ends with the song's STOP. The server points a lane's "Audio From" at the
   player's own track (post FX; the sound live in the current section on a shared keyboard) just before it records.
   `GET /api/stage/loops`, `POST /api/stage/loop`; permission "Record and toggle own loops". Preview mode has two pretend lanes.
+- **Sounds** (`lls/sounds.py`, the ♪ SOUNDS button in the top bar; built in, not a widget): a live keys part can carry up to 3 *alternate*
+  sounds besides its own Analog Lab preset, and the player flips between them during the show. In the app, Lineup → the ♪ button on a
+  live Analog Lab part → pick from the sounds already in your songs (real Logic-derived states, copied into the song as
+  `instruments/<part>.altN.aupreset` and listed in the part's `"alternates"` in song.json) → rebuild. In Live each alternate is a
+  clone of the part's track, same MIDI input and clips, named `<main track> ~N <preset>` and muted; flipping mutes the others and
+  unmutes the chosen one (so it costs one more Analog Lab per alternate). Live's own mute buttons do the same by hand.
+  `GET /api/stage/sounds`, `POST /api/stage/sound`; permission "Switch own instruments". A Backing pad that unmutes the whole part
+  leaves the unchosen alternates muted, and a loop lane records the sound that is on. Preview mode has one pretend part.
+  **Not yet tried in Live**: the muted-clone flip and the build were checked against the file format and a fake Live only.
+  Sounds not already in a song (the 12,000 library presets) can't be added yet: the library files aren't the state Live loads.
 - **Load / Go on a song that isn't built yet** builds just that song (its own lineup) in the background, then opens it in Live. The Go pad says "Building…" for about a minute; no trip to the Setlists tab. (A built show, Setlists → Build show, is still the way to get one-file shows and fallback mixes.)
 - Pads: "Backing on/off" mutes the Live tracks of a role group (POST `/api/stage/pad`, mute only: solo is left alone); "Jump to section"
   and "Cues" pads reuse Show mode's fire/stop.

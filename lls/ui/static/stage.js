@@ -41,6 +41,7 @@ const A = {
   settings: { theme: store.get('theme', 'coral'), bright: store.get('bright', 1), flash: store.get('flash', true), count: store.get('count', false), unlocked: store.get('unlocked', null) },
   demo: Q.get('demo') === '1', failures: 0, pickIdx: Q.has('idx') ? +Q.get('idx') : null, clock: { pos0: 0, t0: performance.now(), tempo: 100, playing: false }, queuedDemo: null,
   tiles: new Map(), selected: null, trayOpen: false, padOff: {}, lastSi: null, flashT: 0, demoLoops: [{ k: 1, state: 'empty' }, { k: 2, state: 'empty' }],
+  soundsOpen: false, soundsData: null, soundsErr: '', demoSounds: [{ part: 'keys', name: 'Keys', active: 0, loaded: true, variants: [{ k: 0, label: 'Main sound', here: true }, { k: 1, label: 'Warm Pad', here: true }, { k: 2, label: 'Glass', here: true }] }],
 };
 const C = {                       // the context widgets read; refreshed every frame
   col: {}, settings: A.settings, act: {}, song: null, songs: [], padOff: A.padOff, set: null, toast: null, chordNotes: null,
@@ -186,6 +187,15 @@ C.act = {
     }
     try { await api('POST', '/api/stage/loop', { ...Object.fromEntries(new URLSearchParams(loopQuery())), k, action }); } catch (e) { toast(e.message, true); }
   },
+  // Sound alternates (lls/sounds.py): flip a live keys part between the sounds prepared for it. Preview mode has one pretend part.
+  async sounds() {
+    if (isDemo()) return { parts: A.demoSounds };
+    return api('GET', '/api/stage/sounds?' + loopQuery());
+  },
+  async sound(part, k) {
+    if (isDemo()) { const p = A.demoSounds.find((x) => x.part === part); if (p) p.active = k; return; }
+    try { await api('POST', '/api/stage/sound', { ...Object.fromEntries(new URLSearchParams(loopQuery())), part, k }); } catch (e) { toast(e.message, true); }
+  },
   async mute(ids, on) {
     if (isDemo()) return;
     try { for (const part of ids) await api('POST', '/api/stage/pad', { slug: A.song.slug, lineup: A.song.lineup, part, mute: on }); } catch (e) { toast(e.message, true); }
@@ -253,7 +263,7 @@ function paintBar() {
     <div class="grp right">
       ${pill('<i class="led"></i>FLASH', 'tg' + (s.flash ? ' on' : ''), 'data-act="flash"')}${pill('<i class="led"></i>COUNT', 'tg' + (s.count ? ' on' : ''), 'data-act="count"')}${isMember() ? '' : pill(`<i class="led"></i>${C.canControl ? 'LIVE' : 'LOCK'}`, 'tg' + (C.canControl ? ' on' : ''), 'data-act="lock" title="Lock/unlock section & song controls"')}
       <div class="knob" data-act="bright" title="Brightness (drag)"><i style="transform:rotate(${-135 + (s.bright - 0.25) / 0.75 * 270}deg)"></i><span class="dm">BRIGHT</span></div>
-      ${pill('THEME ▾', '', 'data-act="theme"')}${can('layout') ? pill(A.edit ? 'DONE' : 'EDIT', 'edit' + (A.edit ? ' on' : ''), 'data-act="edit"') : ''}
+      ${can('instruments') ? pill('♪ SOUNDS', 'tg' + (A.soundsOpen ? ' on' : ''), 'data-act="sounds" title="Switch between your prepared sounds"') : ''}${pill('THEME ▾', '', 'data-act="theme"')}${can('layout') ? pill(A.edit ? 'DONE' : 'EDIT', 'edit' + (A.edit ? ' on' : ''), 'data-act="edit"') : ''}
     </div>`;
   paintEditBar();
 }
@@ -330,6 +340,34 @@ function cues(now) {
   ct.classList.toggle('on', !!show);
 }
 
+// ------------------------------------------------------------------ Sounds sheet (built in, not a widget): switch a live keys part's sound
+let soundsT = 0;
+function toggleSounds(on = !A.soundsOpen) { A.soundsOpen = on; clearTimeout(soundsT); if (on) refreshSounds(); paintSounds(); paintBar(); }
+async function refreshSounds() {
+  clearTimeout(soundsT);
+  if (!A.soundsOpen) return;
+  try { A.soundsData = await C.act.sounds(); A.soundsErr = ''; } catch (e) { A.soundsErr = e.message; }
+  paintSounds();
+  soundsT = setTimeout(refreshSounds, 900);
+}
+function paintSounds() {
+  const el = $('#sounds'); el.hidden = !A.soundsOpen; if (!A.soundsOpen) return;
+  const parts = A.soundsData?.parts || [];
+  const body = A.soundsErr ? `<p class="snmsg bad">${esc(A.soundsErr)}</p>`
+    : !A.soundsData ? '<p class="snmsg">Asking Live…</p>'
+    : !parts.length ? '<p class="snmsg">No extra sounds for you in this song. The host can add some in the app: Lineup → the ♪ button on your part, then rebuild the song.</p>'
+    : parts.map((p) => `<section class="snp"><div class="snt"><b>${esc(p.name)}</b>${p.muted ? '<span class="dm bad">PART MUTED</span>' : ''}${p.loaded ? '' : '<span class="dm bad">NOT IN THE OPEN SET: load the song again</span>'}</div>
+      <div class="snv">${p.variants.map((v) => `<button class="sn ${v.k === p.active ? 'on' : ''}" data-part="${esc(p.part)}" data-k="${v.k}" ${v.here ? '' : 'disabled'} aria-pressed="${v.k === p.active}"><i class="led"></i>${esc(v.label)}</button>`).join('')}</div></section>`).join('');
+  el.innerHTML = `<div class="snh"><b class="dm">SOUNDS</b><span class="dm">${esc(C.me?.name || '')} · tap one to switch, it sounds on your next note</span><button class="pill sq" data-close aria-label="Close">✕</button></div>${body}`;
+}
+$('#sounds').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-close]')) return toggleSounds(false);
+  const b = e.target.closest('.sn'); if (!b || b.disabled) return;
+  const part = b.dataset.part, k = +b.dataset.k, p = A.soundsData?.parts?.find((x) => x.part === part);
+  if (p) { p.active = k; paintSounds(); }                     // show it at once; the next poll confirms what Live says
+  await C.act.sound(part, k); refreshSounds();
+});
+
 // ------------------------------------------------------------------ top bar actions
 function menu(anchor, items, onPick, cls = '') {
   closeMenus();
@@ -351,6 +389,7 @@ $('#bar').addEventListener('click', (e) => {
   else if (a === 'prev') C.act.openSong(clamp(songIdx() - 1, 0, Math.max(0, A.songs.length - 1)));
   else if (a === 'next') C.act.openSong(clamp(songIdx() + 1, 0, Math.max(0, A.songs.length - 1)));
   else if (a === 'songs') menu(b, A.songs.map((s) => ({ i: s.i, on: s.i === songIdx(), html: `<b>${s.i + 1}. ${esc(s.title)}</b><small>${s.tempo ? Math.round(s.tempo) + ' BPM' : ''}${s.built ? '' : ' · not built'}</small>` })), (it) => C.act.openSong(it.i));
+  else if (a === 'sounds') toggleSounds();
   else if (a === 'flash') C.set('flash', !A.settings.flash);
   else if (a === 'count') C.set('count', !A.settings.count);
   else if (a === 'lock') { C.set('unlocked', !C.canControl); }

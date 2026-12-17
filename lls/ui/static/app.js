@@ -1127,13 +1127,16 @@ function card(p) {
     return `<i class="${act ? 'on' : ''}" style="--tc:var(--t-${t})" data-tip-rich="cell" data-part="${esc(p.id)}" data-sid="${esc(s.id)}" data-act="audition"></i>`;
   }).join('');
   const t = lineupT(p), hl = S.highlight?.part === p.id;
+  const keysLive = ['live-midi', 'live-looped'].includes(asg(p.id)?.treatment) && p.instrument?.type === 'analoglab', nAlt = (p.alternates || []).length;
+  const snd = keysLive ? `<button class="snd-btn ${nAlt ? 'has' : ''}" data-act="sounds" data-part="${esc(p.id)}"
+     data-tip="Sounds the player can switch between&#10;${nAlt ? `${nAlt} extra sound${nAlt === 1 ? '' : 's'} besides ${esc(p.instrument.preset || 'the main one')}. ` : ''}Click to add or remove">♪${nAlt ? ' +' + nAlt : ''}</button>` : '';
   const can = stemOf(p) || synthOf(p), on = AUD.pid === p.id && (PV.playing || PV.preparing);
   const aud = `<button class="aud-btn" data-act="audition" data-part="${esc(p.id)}" aria-pressed="${on}" ${can ? '' : 'disabled'}
      data-tip="${can ? `Listen to this part on its own&#10;Loops its busiest section${synthOf(p) ? ' (browser synth: a rough idea of the notes, not the real sound)' : ''}. Click a section in the strip to hear that one` : 'Nothing to play: no stem or MIDI'}">${on ? '■' : '▶'}</button>`;
   return `<div class="card ${hl ? 'hl' : ''} ${S.sel.has(p.id) ? 'sel' : ''}" draggable="true" tabindex="0" data-part="${esc(p.id)}" data-dragpart="${esc(p.id)}"
      data-tip-rich="part" data-tip-pos="right">
     <div class="c1">${aud}<span class="issue-dot"></span><span class="cname">${esc(p.name)}</span>
-    ${chip(t, `data-act="tmenu" data-part="${esc(p.id)}"`, 'mini')}</div>
+    ${snd}${chip(t, `data-act="tmenu" data-part="${esc(p.id)}"`, 'mini')}</div>
     <div class="c2">${instBadge(p)}<div class="strip">${strip}</div></div></div>`;
 }
 
@@ -2004,6 +2007,44 @@ async function deleteLineup() {
   mutate(() => { delete S.song.lineups[gone]; S.lineupId = Object.keys(S.song.lineups)[0]; });
   selectLineup(S.lineupId);
 }
+// Sound alternates (lls.sounds): extra Analog Lab sounds a player can flip between in the show. They come from the sounds already
+// in any song of this repo (real Logic states, so they load in Live). Each one is another Analog Lab in the built set.
+async function soundsDialog(pid) {
+  const p = partById(pid); if (!p) return;
+  let pool = [];
+  try { pool = await api('GET', '/sounds/pool'); } catch (e) { toast('Couldn’t list sounds: ' + e.message, true); return; }
+  const MAX = 3;
+  const paint = () => {
+    const alts = p.alternates || [], used = new Set([p.instrument?.preset, ...alts.map((a) => a.preset)]);
+    const opts = pool.filter((x) => !used.has(x.preset));
+    $('#snd-b', d).innerHTML = `
+      <div class="snd-list">
+        <div class="snd-row main"><b>${esc(p.instrument?.preset || 'main sound')}</b><span class="hint">the part's own sound (always loaded)</span></div>
+        ${alts.map((a, i) => `<div class="snd-row"><b>${esc(a.preset)}</b><span class="hint">alternate ${i + 1}</span><button class="btn small" data-del="${i}" aria-label="Remove ${esc(a.preset)}">Remove</button></div>`).join('')
+          || '<div class="empty">No extra sounds yet: the player only has the main one.</div>'}
+      </div>
+      ${alts.length < MAX ? `<div class="snd-add"><select id="snd-pick" aria-label="Sound to add">${opts.length ? opts.map((x) => `<option value="${esc(x.key)}">${esc(x.preset)} — ${esc(x.song)} · ${esc(x.part)}</option>`).join('') : '<option value="">(no other sounds in your songs yet)</option>'}</select>
+        <button class="btn primary small" id="snd-add" ${opts.length ? '' : 'disabled'}>Add</button></div>` : `<div class="hint">That's the most a part can carry (${MAX}).</div>`}
+      <div class="hint">Every extra sound is another Analog Lab loaded in the set (CPU). Rebuild the song after changing these, then the player flips sounds on the Stage Deck's Sounds tab.</div>
+      <div id="snd-err"></div>`;
+  };
+  const d = openDialog(`<form method="dialog"><div class="dlg-h"><b>Sounds · ${esc(p.name)}</b><span class="hint">extra instruments the player can switch to</span></div>
+    <div class="dlg-b" id="snd-b"></div><div class="dlg-f"><button class="btn primary" value="ok">Done</button></div></form>`, 'small');
+  paint();
+  d.addEventListener('click', async (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) { mutate(() => { p.alternates.splice(+del.dataset.del, 1); if (!p.alternates.length) delete p.alternates; }); paint(); return; }
+    if (!e.target.closest('#snd-add')) return;
+    const key = $('#snd-pick', d).value; if (!key) return;
+    e.target.disabled = true;
+    try {
+      const r = await api('POST', `/songs/${S.slug}/sound-copy`, { part: pid, key });
+      mutate(() => { (p.alternates ||= []).push({ preset: r.preset, state: r.state }); });
+      paint();
+    } catch (err) { e.target.disabled = false; $('#snd-err', d).innerHTML = `<div class="err-box">${esc(err.message)}</div>`; }
+  });
+}
+
 function suggestDialog() {
   const perfs = S.band?.performers || [];
   if (!perfs.length) { toast('Add performers on the Band tab first'); return; }
@@ -2101,6 +2142,7 @@ function onAct(act, el, ev) {
     case 'merge': if (secById(S.selSec)) mergeSections(S.selSec, 1); break;
     case 'vamp': if (secById(S.selSec)) mutate(() => { const s = secById(S.selSec); s.vamp = !s.vamp; }); break;
     case 'suggest': suggestDialog(); break;
+    case 'sounds': ev?.stopPropagation?.(); soundsDialog(pid); break;
     case 'ptoggle': togglePerformer(el.dataset.perf); break;
     case 'save': save(); break;
     case 'close-dlg': closeDialog(); break;

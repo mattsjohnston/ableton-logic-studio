@@ -170,3 +170,14 @@ button { touch-action: manipulation; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .flash.go, .pad.q, .w-next.now { animation: none; } }
 
 .nokeys { position: absolute; left: 0; right: 0; top: 14px; text-align: center; font: 12px var(--mono); color: var(--dim); letter-spacing: .06em; pointer-events: none; }
+
+/* Sounds sheet: built-in panel over the grid, big tap targets */
+.sounds { position: absolute; inset: 8px; z-index: 30; overflow: auto; border-radius: 16px; background: #0e0e10f6; border: 1px solid #2a2a2d; padding: 12px 14px; box-shadow: 0 8px 30px #000c; }
+.sounds .snh { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .sounds .snh .dm:nth-child(2) { flex: 1; color: var(--dim); }
+.sounds .snp { margin-bottom: 16px; } .sounds .snt { display: flex; gap: 10px; align-items: baseline; margin-bottom: 8px; font-size: 15px; } .sounds .snt .bad, .sounds .snmsg.bad { color: #ff6b5e; }
+.sounds .snv { display: flex; flex-wrap: wrap; gap: 8px; }
+.sounds .sn { min-width: 140px; min-height: 64px; padding: 10px 16px; border-radius: 14px; border: 1px solid #0c0c0d; background: linear-gradient(180deg, var(--pill2), var(--pill)); color: var(--ink); font-size: 16px; display: flex; align-items: center; gap: 10px; text-align: left; }
+.sounds .sn .led { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #333; }
+.sounds .sn.on { background: linear-gradient(180deg, #151517, #1a1a1c); box-shadow: inset 0 1px 4px #000a, 0 0 0 1px var(--acc); } .sounds .sn.on .led { background: var(--acc); box-shadow: 0 0 8px var(--acc); }
+.sounds .sn:disabled { opacity: .4; }
+.sounds .snmsg { font-size: 14px; color: var(--dim); max-width: 560px; line-height: 1.5; }

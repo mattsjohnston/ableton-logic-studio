@@ -151,6 +151,11 @@ class Live:
                 return list(r[1:]), list(ch[1:]) if ch else []
         return [], []
 
+    def track_mutes(self, track_indexes):
+        """[muted? | None] per track (None = no answer)."""
+        r = self.multi([("/live/track/get/mute", int(i)) for i in track_indexes]) if track_indexes else []
+        return [None if x is None else bool(x[-1]) for x in r]
+
     def set_track_arm(self, track_index, arm):
         self.send("/live/track/set/arm", int(track_index), int(bool(arm)))
 

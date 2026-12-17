@@ -14,7 +14,7 @@ import copy, json, os, shutil, subprocess, tempfile
 from collections import Counter
 import numpy as np
 
-from . import als, chains, lineup as LU, logic_ctl, loops as LP, sends as SD
+from . import als, chains, lineup as LU, logic_ctl, loops as LP, sends as SD, sounds as SN
 from .ingest import write_wav, _read_wav
 
 CLICK_OUT = 3  # interface outputs 3/4 = in-ears (until the output plan is known)
@@ -179,6 +179,7 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
     report, built = [], []
     send_plan = []  # (track, {reverb key: dB}) — heuristic sends by role, applied once the returns exist
     live_tracks = []  # (track, performer, rig, live section indices, clip section indices, kind)
+    alt_src = []  # (main track, part) for live keys parts that list sound alternates (lls.sounds)
     drum_groups = {}  # (performer, rig) -> [part]
     audio_groups = {}  # (performer, rig) -> [part id]  (live-vocal / live-guitar)
 
@@ -299,6 +300,7 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
                 als.set_monitoring(t, als.MONITOR_AUTO if clips else als.MONITOR_IN, armed=bool(clips))
                 sounding = [i for i in L if LU.intervals(song, part, secs[i])]
                 live_tracks.append((t, who, rig_id, sounding, list(clips), "midi"))
+                if SN.alternates(part): alt_src.append((t, part))
                 notes.append(f"live from {who}/{rig_id} ({rig.get('midi_port') or 'All Ins'} ch {rig.get('midi_channel') or 'all'}) "
                              f"in {len(L)} sections" + (", Auto + armed" if clips else ", monitoring In"))
                 if any(ts[i] == "live-looped" for i in L): notes.append("live-looped: empty slots left for looping")
@@ -381,6 +383,31 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
                        f"shares {who}/{rig_id} with {shared[(who, rig_id)] - 1} other track(s): Auto + armed, {k} empty placeholder "
                        "clips block the input where it is not live (UNVERIFIED in Live)"
                        + (f"; ⚠ also live with another sound on this rig in {', '.join(both)} — both sound there" if both else "")))
+
+    # sound alternates (lls.sounds): a muted clone of the part's track per alternate, same input and clips, another Analog Lab
+    # state. Cloned after the placeholder block above so each clone inherits the main track's slots exactly.
+    for t, part in alt_src:
+        base = t.find("Name/EffectiveName").get("Value")
+        at = built.index(t)
+        levels = next((lv for tt, lv in send_plan if tt is t), None)
+        alts = SN.alternates(part, song_dir)
+        for a in SN.alternates(part):
+            if a not in alts:
+                problems.append({"level": "warn", "part": part["id"], "section": None, "code": "alt-missing",
+                                 "message": f"sound alternate '{a['preset']}' of {part['name']}: {a['state']} is missing, skipped"})
+        for k, alt in enumerate(alts, 1):
+            sp = os.path.join(song_dir, alt["state"])
+            c = copy.deepcopy(t); c.set("Id", str(next_tid)); next_tid += 1
+            ids.renumber(c)
+            nm = SN.alt_name(base, k, alt["preset"])
+            als.setv(c, "Name/EffectiveName", nm); als.setv(c, "Name/UserName", nm)
+            als.set_au_state(c, open(sp, "rb").read(), alt["preset"])
+            als.set_muted(c, True)
+            built.insert(at + k, c)
+            if levels is not None: send_plan.append((c, levels))
+        if alts: report.append((base, "sound-alternates", f"{len(alts)} muted alternate track(s) with other Analog Lab sounds "
+                       f"({', '.join(a['preset'] for a in alts)}); flip them on the Stage Deck's Sounds tab, "
+                       "or unmute one and mute the rest in Live"))
 
     # click → in-ears
     cw = os.path.join(smp, "Click.wav"); click_wav(cw, tempo, song["length_beats"], sr, int(bpb))

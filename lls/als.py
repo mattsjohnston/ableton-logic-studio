@@ -296,6 +296,11 @@ def route_main_output(track):
     _set_routing(track.find("DeviceChain/AudioOutputRouting"), "AudioOut/Main", "Master", "")
 
 
+def set_muted(track, muted=True):
+    """Mute a track as Live's mute button does: the mixer's Speaker switch is off (Manual false) while muted."""
+    track.find("DeviceChain/Mixer/Speaker/Manual").set("Value", "false" if muted else "true")
+
+
 def set_monitoring(track, mode, armed=None):
     ms = track.find("DeviceChain/MainSequencer")
     ms.find("MonitoringEnum").set("Value", str(mode))
