@@ -738,3 +738,16 @@ html, body { overflow-x: hidden; }
 .snd-row .btn { margin-left: 4px; }
 .snd-add { display: flex; gap: 8px; }
 .snd-add select { flex: 1; min-width: 0; }
+
+/* ---- one seamless chassis: no seam under the top bar, soft grain, glass sheen ---- */
+html[data-theme="dark"] body {
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    linear-gradient(#1c1c1e, #111113 60%, #0e0e10);
+  background-size: 180px 180px, auto;
+}
+html[data-theme="dark"] .top, html[data-theme="dark"] .editor-bar, html[data-theme="dark"] #edbar { background: transparent; border-bottom: 0; box-shadow: none; }
+html[data-theme="dark"] .body { background: transparent; }
+#main::after, #side::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 20; border-radius: 14px;
+  background: linear-gradient(118deg, #ffffff1e 0%, #ffffff0b 30%, #ffffff00 52%), linear-gradient(#ffffff0d, #ffffff00 14%); }
+#side { position: relative; }
