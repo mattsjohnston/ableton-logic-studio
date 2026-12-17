@@ -571,7 +571,15 @@ class Handler(BaseHTTPRequestHandler):
     def local_only(self):
         # Refuse requests whose Host isn't loopback (DNS-rebinding guard for a local tool).
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
-        if host not in ("127.0.0.1", "localhost", "::1"): raise ApiError(403, "local requests only")
+        if host in ("127.0.0.1", "localhost", "::1"): return
+        # Reached through `tailscale serve` (it proxies from loopback and stamps who is calling): allow the people listed in
+        # out/tailnet.json ({"logins": [...]}) and nobody else on the tailnet.
+        if host.endswith(".ts.net") and self.client_address[0] in ("127.0.0.1", "::1"):
+            who = (self.headers.get("Tailscale-User-Login") or "").lower()
+            try: ok = [x.lower() for x in read_json(os.path.join(self.root, "out", "tailnet.json")).get("logins", [])]
+            except (OSError, ValueError, AttributeError): ok = []
+            if who and who in ok: return
+        raise ApiError(403, "local requests only")
 
     def check_access(self, path):
         self.member = None

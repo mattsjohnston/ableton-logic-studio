@@ -159,6 +159,15 @@ class Server(unittest.TestCase):
                     [{"id": "Bad Id", "lo": 0, "hi": 5}], [good[0], good[0]], "zones", [{"id": "z%d" % i, "lo": 0, "hi": 1} for i in range(9)]):
             self.assertEqual(self.req("PUT", "/api/band", band(bad))[0], 400, bad)
 
+    def test_whole_app_over_tailscale_serve_only_for_listed_logins(self):
+        host = {"Host": "mac.tail1234.ts.net"}
+        self.assertEqual(self.req("GET", "/api/songs", headers=host)[0], 403)                                  # no login header
+        self.assertEqual(self.req("GET", "/api/songs", headers={**host, "Tailscale-User-Login": "a@x.com"})[0], 403)   # not on the list
+        os.makedirs(os.path.join(self.tmp, "out"), exist_ok=True)
+        json.dump({"logins": ["Me@X.com"]}, open(os.path.join(self.tmp, "out", "tailnet.json"), "w"))
+        self.assertEqual(self.req("GET", "/api/songs", headers={**host, "Tailscale-User-Login": "me@x.com"})[0], 200)
+        self.assertEqual(self.req("GET", "/api/songs", headers={"Host": "evil.example.com", "Tailscale-User-Login": "me@x.com"})[0], 403)
+
     def test_tokens_never_reach_band_json(self):
         self.mklink(self.perfs()[0])
         self.assertNotIn("token", open(os.path.join(self.tmp, "band.json")).read())
