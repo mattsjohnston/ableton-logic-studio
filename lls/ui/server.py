@@ -146,6 +146,18 @@ def check_band(b):
             ch = r.get("midi_channel")
             if ch is not None and not (isinstance(ch, int) and 1 <= ch <= 16): raise ApiError(400, f"rig {r['id']}: midi_channel 1-16 or null")
             rids.add(r["id"])
+            zs = r.get("zones")
+            if zs is not None:
+                if not isinstance(zs, list) or len(zs) > 8: raise ApiError(400, f"rig {r['id']}: zones must be a list of at most 8")
+                zids = set()
+                for z in zs:
+                    if not isinstance(z, dict) or not isinstance(z.get("id"), str) or not SLUG.match(z["id"]):
+                        raise ApiError(400, f"rig {r['id']}: each zone needs a kebab-case id")
+                    if z["id"] in zids: raise ApiError(400, f"rig {r['id']}: duplicate zone id {z['id']}")
+                    zids.add(z["id"])
+                    lo, hi = z.get("lo"), z.get("hi")
+                    ok = lambda n: isinstance(n, int) and not isinstance(n, bool) and 0 <= n <= 127
+                    if not (ok(lo) and ok(hi) and lo <= hi): raise ApiError(400, f"rig {r['id']}, zone {z['id']}: lo and hi must be notes 0-127 with lo <= hi")
         if "access" in p:
             from lls import access as AC
             try: AC.check_access(p["access"])

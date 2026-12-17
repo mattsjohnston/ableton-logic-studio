@@ -149,6 +149,16 @@ class Server(unittest.TestCase):
         b["performers"][0]["access"] = {"role": "boss"}
         self.assertEqual(self.req("PUT", "/api/band", b)[0], 400)
 
+    def test_zones_are_validated(self):
+        def band(zones):
+            b = self.edit_band(); b["performers"][0].setdefault("rigs", [{"id": "r1", "kind": "keys"}])[0]["zones"] = zones
+            return b
+        good = [{"id": "low", "name": "Low", "lo": 0, "hi": 59}, {"id": "high", "name": "High", "lo": 60, "hi": 127}]
+        self.assertEqual(self.req("PUT", "/api/band", band(good))[0], 200)
+        for bad in ([{"id": "a", "lo": 70, "hi": 60}], [{"id": "a", "lo": -1, "hi": 5}], [{"id": "a", "lo": 0, "hi": 128}],
+                    [{"id": "Bad Id", "lo": 0, "hi": 5}], [good[0], good[0]], "zones", [{"id": "z%d" % i, "lo": 0, "hi": 1} for i in range(9)]):
+            self.assertEqual(self.req("PUT", "/api/band", band(bad))[0], 400, bad)
+
     def test_tokens_never_reach_band_json(self):
         self.mklink(self.perfs()[0])
         self.assertNotIn("token", open(os.path.join(self.tmp, "band.json")).read())

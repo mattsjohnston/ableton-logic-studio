@@ -1509,6 +1509,40 @@ function showResultHtml(r) {
 }
 
 // ---------- Band editor
+// MIDI notes use Live's naming: C3 = 60, so the 88-key range is A-1 (21) to C7 (108)
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const noteName = (n) => `${NOTE_NAMES[n % 12]}${Math.floor(n / 12) - 2}`;
+function parseNote(v) {
+  v = String(v).trim();
+  if (/^\d+$/.test(v)) { const n = +v; return n >= 0 && n <= 127 ? n : null; }
+  const m = /^([A-Ga-g])([#b]?)(-?\d)$/.exec(v); if (!m) return null;
+  const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1].toUpperCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+  const n = (+m[3] + 2) * 12 + base; return n >= 0 && n <= 127 ? n : null;
+}
+const ZONE_COLORS = ['#ff6b4a', '#5fb4e8', '#e8c35f', '#8fd18a', '#c58ae8', '#e88aa8', '#7fe0d0', '#b0b0b8'];
+function zoneStrip(zones) {
+  const lo = 21, hi = 108, w = 100 / (hi - lo + 1), black = new Set([1, 3, 6, 8, 10]);
+  let keys = '';
+  for (let n = lo; n <= hi; n++) keys += `<i class="${black.has(n % 12) ? 'blk' : 'wht'}" style="left:${(n - lo) * w}%;width:${w}%"></i>`;
+  const bars = (zones || []).map((z, i) => {
+    const a = Math.max(z.lo, lo), b = Math.min(z.hi, hi); if (b < a) return '';
+    return `<b style="left:${(a - lo) * w}%;width:${(b - a + 1) * w}%;background:${ZONE_COLORS[i % 8]}" title="${esc(z.name || z.id)} ${noteName(z.lo)}–${noteName(z.hi)}"></b>`;
+  }).join('');
+  return `<div class="zstrip" aria-hidden="true">${keys}${bars}</div>`;
+}
+function zonesHtml(r, pi, ri) {
+  const zs = r.zones || [], base = `performers.${pi}.rigs.${ri}.zones`;
+  const rows = zs.map((z, zi) => `<div class="zrow"><span class="zdot" style="background:${ZONE_COLORS[zi % 8]}"></span>
+      <input class="inp" style="width:120px" data-bp="${base}.${zi}.name" value="${esc(z.name ?? '')}" placeholder="Bass" aria-label="Zone name">
+      <input class="inp mono" style="width:56px" data-bp="${base}.${zi}.lo" data-type="note" value="${noteName(z.lo)}" aria-label="Lowest note">
+      <span class="mut">to</span>
+      <input class="inp mono" style="width:56px" data-bp="${base}.${zi}.hi" data-type="note" value="${noteName(z.hi)}" aria-label="Highest note">
+      <button class="btn icon small danger" data-act="del-zone" data-pi="${pi}" data-ri="${ri}" data-zi="${zi}" aria-label="Remove zone">×</button></div>`).join('');
+  return `<div class="zones"><div class="lbl">Keyboard zones <span class="mut">${zs.length ? '' : '· one zone across the whole keyboard'}</span></div>${zoneStrip(zs)}${rows}
+    <div class="frow"><button class="btn small" data-act="add-zone" data-pi="${pi}" data-ri="${ri}">+ Zone</button>
+      <button class="btn small" data-act="split-zone" data-pi="${pi}" data-ri="${ri}" data-tip="Two zones, split at C3">Split at C3</button></div></div>`;
+}
+
 function ioText(v) { return Array.isArray(v) ? v.join(',') : v ?? ''; }
 function parseIo(v) {
   v = String(v).trim();
@@ -1602,7 +1636,8 @@ VIEWS.band = {
           <td><input class="inp" data-bp="performers.${pi}.rigs.${ri}.midi_port" data-type="null" value="${esc(r.midi_port ?? '')}" placeholder="all ins"></td>
           <td><input class="inp mono" style="width:44px" data-bp="performers.${pi}.rigs.${ri}.midi_channel" data-type="ch" value="${esc(r.midi_channel ?? '')}" placeholder="all"></td>
           <td><input class="inp mono" style="width:56px" data-bp="performers.${pi}.rigs.${ri}.audio_input" data-type="io" value="${esc(ioText(r.audio_input))}" placeholder="—"></td>
-          <td><button class="btn icon small danger" data-act="del-rig" data-pi="${pi}" data-ri="${ri}" data-tip="Remove rig" aria-label="Remove rig">×</button></td></tr>`).join('');
+          <td><button class="btn icon small danger" data-act="del-rig" data-pi="${pi}" data-ri="${ri}" data-tip="Remove rig" aria-label="Remove rig">×</button></td></tr>`
+      + (r.kind === 'keys' || r.kind === 'grid' ? `<tr class="zone-row"><td colspan="7">${zonesHtml(r, pi, ri)}</td></tr>` : '')).join('');
     return `
       <div class="page-head"><input class="inp name-inp" data-bp="performers.${pi}.name" value="${esc(p.name)}" aria-label="Name">
         <label class="field inline">roles<input class="inp" style="width:220px" data-bp="performers.${pi}.roles" data-type="list" value="${esc((p.roles || []).join(', '))}" placeholder="vocal, keys"></label>
@@ -1617,7 +1652,7 @@ VIEWS.band = {
         <section class="lcard"><h3>Gear</h3>
           <table class="rigs"><thead><tr><th>rig id</th><th>kind</th><th>controller</th><th>MIDI port</th><th>ch</th><th>audio in</th><th></th></tr></thead><tbody>${rigs}</tbody></table>
           <div><button class="btn small" data-act="add-rig" data-pi="${pi}">+ Rig</button></div>
-          <div class="hint">Zones for splitting a keyboard and each person’s sound palette are the next step.</div></section>
+          <div class="hint">Zones describe how a keyboard is split between sounds. The app stores them now; writing them into Live sets as rack key ranges is the next step.</div></section>
       </div>`;
   },
 };
@@ -2018,6 +2053,9 @@ function onAct(act, el, ev) {
     case 'add-perf': bandEdit(() => { const id = `player-${S.band.performers.length + 1}`; S.band.performers.push({ id, name: 'New player', roles: [], rigs: [] }); S.bandSel = id; }); break;
     case 'del-perf': bandEdit(() => S.band.performers.splice(+el.dataset.pi, 1)); break;
     case 'add-rig': bandEdit(() => { const p = S.band.performers[+el.dataset.pi]; (p.rigs ||= []).push({ id: `${p.id}-rig-${p.rigs.length + 1}`, kind: 'keys', controller: '', midi_port: null, midi_channel: null }); }); break;
+    case 'add-zone': bandEdit(() => { const r = S.band.performers[+el.dataset.pi].rigs[+el.dataset.ri]; const zs = (r.zones ||= []); let n = zs.length + 1; while (zs.some((z) => z.id === `zone-${n}`)) n++; zs.push({ id: `zone-${n}`, name: `Zone ${n}`, lo: 21, hi: 108 }); }); break;
+    case 'split-zone': bandEdit(() => { const r = S.band.performers[+el.dataset.pi].rigs[+el.dataset.ri]; r.zones = [{ id: 'low', name: 'Low', lo: 0, hi: 59 }, { id: 'high', name: 'High', lo: 60, hi: 127 }]; }); break;
+    case 'del-zone': bandEdit(() => { const r = S.band.performers[+el.dataset.pi].rigs[+el.dataset.ri]; r.zones.splice(+el.dataset.zi, 1); if (!r.zones.length) delete r.zones; }); break;
     case 'del-rig': bandEdit(() => S.band.performers[+el.dataset.pi].rigs.splice(+el.dataset.ri, 1)); break;
     case 'add-io': bandEdit(() => { const o = S.band.interface[el.dataset.io]; let k = 'new', n = 2; while (k in o) k = `new-${n++}`; o[k] = el.dataset.io === 'outputs' ? [] : null; }); break;
     case 'del-io': bandEdit(() => { delete S.band.interface[el.dataset.io][el.dataset.key]; }); break;
@@ -2108,6 +2146,7 @@ function onBandInput(el) {
   else if (t === 'ch') { const n = parseInt(v, 10); val = v.trim() === '' ? null : Number.isFinite(n) ? n : v; }
   else if (t === 'io') { const p = parseIo(v); val = p === null ? undefined : p; }
   else if (t === 'slug') val = v.trim();
+  else if (t === 'note') { const n = parseNote(v); if (n == null) { el.classList.add('bad'); return; } el.classList.remove('bad'); val = n; }
   setPath(S.band, el.dataset.bp, val);
   renderTop(); scheduleValidate();
 }
@@ -2279,6 +2318,7 @@ function wire() {
     if (t.dataset.iokey || t.dataset.ioval) onIoChange(t);
     else if (t.dataset.role !== undefined) bandEdit(() => { const p = S.band.performers[+t.dataset.role]; (p.access ||= {}).role = t.value; });
     else if (t.dataset.bp && t.tagName === 'SELECT') onBandInput(t);
+    else if (t.dataset.type === 'note' && S.view === 'band') VIEWS.band.fill();
     else if (t.dataset.check) { S.imp.checks[t.dataset.check] = t.checked; pref.set('exportChecks', S.imp.checks); renderMain(); }
     else if (t.dataset.sec) {
       const s = secById(S.selSec), k = t.dataset.sec, v = t.value.trim();
