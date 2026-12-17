@@ -638,11 +638,34 @@ function mtBuild() {
       const a = btn.dataset.mt;
       if (a === 'close') mtToggle(false);
       else if (a === 'snd-browser' || a === 'snd-live') mtSetSound(a === 'snd-live' ? 'live' : 'browser');
-      else { MT.col = !MT.col; pref.set('mt.col', MT.col); mtPaint(); mtPlace(); }
+      else {
+        const r0 = MT.el.getBoundingClientRect();           // resize around the top-right corner so the collapse button stays under the pointer
+        MT.col = !MT.col; pref.set('mt.col', MT.col); mtPaint();
+        const w = MT.el.getBoundingClientRect().width;
+        MT.pos = [Math.max(0, r0.right - w), r0.top]; pref.set('mt.pos', MT.pos); mtPlace();
+      }
       return;
     }
     const key = ev.target.closest('[data-k]');
-    if (key) { ev.preventDefault(); key.setPointerCapture(ev.pointerId); mtPress(key.dataset.k, 'mouse'); const up = () => { mtRelease(key.dataset.k, 'mouse'); key.removeEventListener('pointerup', up); key.removeEventListener('pointercancel', up); }; key.addEventListener('pointerup', up); key.addEventListener('pointercancel', up); return; }
+    if (key) {
+      ev.preventDefault();
+      try { key.releasePointerCapture(ev.pointerId); } catch { /* touch captures implicitly; we track by position instead */ }
+      const isNote = (k) => MT_WHITE.includes(k) || MT_BLACK.some((b) => b[0] === k);
+      let cur = key.dataset.k;
+      mtPress(cur, 'mouse');
+      const move = (e) => {                                   // drag across the keys: whichever key is under the pointer is the one sounding (a glissando)
+        if (!isNote(cur)) return;
+        const nk = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#mtype [data-k]')?.dataset.k;
+        const next = nk && isNote(nk) ? nk : null;
+        if (next === cur) return;
+        if (cur) mtRelease(cur, 'mouse');
+        cur = next;
+        if (cur) mtPress(cur, 'mouse');
+      };
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (cur) mtRelease(cur, 'mouse'); };
+      addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+      return;
+    }
     const bar = ev.target.closest('.mt-bar');
     if (bar) {                                                  // drag the window around by its title bar
       const r = d.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;

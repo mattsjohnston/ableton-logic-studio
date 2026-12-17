@@ -818,9 +818,8 @@ html[data-theme="dark"] .body { background: transparent; }
 .mm-w.on { background: linear-gradient(#e8a08e, #f3b7a8 75%, #d98c7b); } .mm-b.on { background: linear-gradient(#e0654a, #a93e2a); }
 .mt-bar .short { display: none; }
 .mtype.col { width: 168px; border-radius: 12px; }
-.mtype.col .mt-bar { height: 26px; padding: 0 6px; gap: 4px; }
+.mtype.col .mt-bar { gap: 4px; }                       /* same height, padding and button size as expanded, so the buttons don't move */
 .mtype.col .mt-bar .long { display: none; } .mtype.col .mt-bar .short { display: inline; letter-spacing: .06em; }
-.mtype.col .mt-btn { width: 18px; height: 18px; font-size: 9px; }
 .mtype.col .mt-body { padding: 0 12px 10px; gap: 6px; }
 .mtype.col .mt-body > :not(.mt-over):not(.mt-mini) { display: none; }
 .mtype.col .mt-mini { display: block; }
