@@ -37,6 +37,14 @@ export class Preview {
     return this.ctx;
   }
 
+  // Safari on iPhone/iPad only starts audio from inside a tap: call this synchronously from the click handler, before any await
+  unlock() {
+    const ctx = this.ensureCtx();
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    try { const b = ctx.createBuffer(1, 1, ctx.sampleRate), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0); } catch { /* ignore */ }
+    return ctx;
+  }
+
   reset() { this.stop(); this.bufs.clear(); this.loadingKeys.clear(); this.cursor = 0; this.emit(); }
 
   forget(key) { this.bufs.delete(key); this.loadingKeys.delete(key); }
@@ -142,6 +150,7 @@ export class Preview {
 
   tick() {
     if (!this.playing) return;
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});   // iOS suspends/interrupts the context when the page is backgrounded
     const ctx = this.ctx, plan = this.plan, L = plan.loop, spb = 60 / plan.tempo;
     if (!L && this.pos() >= plan.total) { this.cursor = 0; this.stop(); return; }
     while (this.clk.t < ctx.currentTime + 0.12) {

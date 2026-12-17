@@ -678,6 +678,7 @@ function pvGain(pid) {
 let pvTok = 0;
 async function pvPlay(from = PV.pos()) {
   if (!S.song) return;
+  PV.unlock();
   const tok = ++pvTok, slug = S.slug, k = spb();
   const plan = pvPlan();
   if (!plan.sources.length && !plan.synths.length && !S.pv.cues) { toast(S.pv.mode === 'full' ? 'No stems or mix linked yet — Re-import → link stems' : 'Nothing in this lineup plays from the laptop (or no stems linked)'); return; }
@@ -738,6 +739,11 @@ function drawPlayhead() {
   ph.style.transform = `translateX(${(frac * S.tlW).toFixed(1)}px)`;
   ph.classList.toggle('on', tpPlaying());
   ph.classList.toggle('live', isLive());
+  if (tpPlaying() && S.zoom) {                       // zoomed in: page the timeline along with the playhead
+    const tl = $('#tl'), hdr = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--hdr')) || 268;
+    const x = frac * S.tlW, vis = tl.clientWidth - hdr;
+    if (x > tl.scrollLeft + vis - 60 || x < tl.scrollLeft) tl.scrollLeft = Math.max(0, x - 80);
+  }
 }
 function fmtPos(sec) {
   const beats = sec / spb(), bp = bpb();
@@ -2169,7 +2175,9 @@ function onAct(act, el, ev) {
     case 'pv-loop': tpLoop(curLoop() && !S.selSec ? curLoop() : S.selSec); break;
     case 'pv-zero': tpSeek(0); break;
     case 'engine': setEngine(el.dataset.eng); break;
-    case 'group': S.group = el.dataset.g; pref.set('arr.group', S.group); renderMain(); break;
+    case 'group': S.group = el.dataset.g; pref.set('arr.group', S.group);
+      for (const b of $$('[data-act=group]')) b.setAttribute('aria-pressed', String(b.dataset.g === S.group));
+      renderMain(); break;
     case 'tray': S.tray = !S.tray; pref.set('arr.tray', S.tray); renderMain(); break;
     case 'whomenu': { const p = partById(pid); menuAt(el, whoItems(p)); break; }
     case 'lv-open': lvOpen(); break;

@@ -536,7 +536,7 @@ h1, .page-head h1, .ed-title { font-family: var(--sans); font-weight: 300; lette
 /* the work area is the screen: black glass in a thin bezel with a soft sheen */
 .body { padding: 0 10px 10px; background: linear-gradient(#141416, #0e0e10); gap: 10px; }
 #main { position: relative; border-radius: 16px; background: #050506; border: 2px solid #000; overflow: hidden;
-  box-shadow: inset 0 2px 0 #ffffff1c, 0 2px 0 #ffffff1c, 0 10px 18px #0009; }
+  box-shadow: inset 1px 1px 0 #ffffff24, 0 2px 0 #ffffff1c, 0 10px 18px #0009; }
 #main::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 20; border-radius: 14px;
   background: linear-gradient(115deg, #ffffff0a 0%, #ffffff03 38%, transparent 55%); }
 .editor-bar, #edbar { background: linear-gradient(#1b1b1d, #141416); }
@@ -559,7 +559,7 @@ h1, .page-head h1, .ed-title { font-family: var(--sans); font-weight: 300; lette
 .sec .sbars { font-family: var(--dot); }
 .cell { border-radius: 6px; }
 .cell.on { background: color-mix(in srgb, var(--tc) 14%, #0a0a0b); border-color: color-mix(in srgb, var(--tc) 40%, #000); }
-.playhead { border-left-color: var(--accent); }
+.playhead { border-left: 2px solid var(--accent); margin-left: -1px; opacity: .8; }
 .playhead.on { box-shadow: 0 0 10px var(--accent); }
 .playhead::before { border-top-color: var(--accent); }
 .pv-clock { font-family: var(--dot); color: var(--accent); background: #0a0a0b; border-color: #000; border-radius: 8px; }
@@ -751,3 +751,11 @@ html[data-theme="dark"] .body { background: transparent; }
 #main::after, #side::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 20; border-radius: 14px;
   background: linear-gradient(118deg, #ffffff1e 0%, #ffffff0b 30%, #ffffff00 52%), linear-gradient(#ffffff0d, #ffffff00 14%); }
 #side { position: relative; }
+
+/* ---- group rows (Playback, Unassigned, each player): a clearly lighter band across label column and timeline ---- */
+.trow.gh { height: 32px; background: linear-gradient(#26262a, #1d1d20); border-top: 1px solid #38383e; border-bottom: 1px solid #000; box-shadow: 0 1px 0 #ffffff0a inset; }
+.trow.gh .ph { background: linear-gradient(#2a2a2e, #212124); border-right: 1px solid #000; gap: 10px; }
+.trow.gh .ph b { font: 500 12px var(--dot); letter-spacing: .12em; color: #fff; }
+.trow.gh .ph .hint { color: var(--muted); font-size: 11px; }
+.trow.gh .ph .n { min-width: 20px; text-align: center; padding: 2px 6px; border-radius: 9px; background: #000a; color: var(--muted); font: 10px var(--dot); }
+.trow.gh .lane { background: repeating-linear-gradient(90deg, transparent 0 11px, #ffffff0a 11px 12px), linear-gradient(#1f1f22, #19191c); }
