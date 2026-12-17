@@ -697,3 +697,33 @@ dialog::backdrop { background: rgba(2,2,3,.68); backdrop-filter: blur(3px); }
 .stp.bad { color: var(--err); }
 .checklist label { border-radius: 10px; }
 .checklist label:hover { background: var(--btn); border-color: #000; }
+
+/* ---- phones: nothing may be wider than the screen ---- */
+html, body { overflow-x: hidden; }
+@media (max-width: 700px) {
+  header.top { padding: 0 8px; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  header.top::-webkit-scrollbar { display: none; }
+  .brand { margin-right: 2px; } .brand b { display: none; }
+  .mainnav { margin-left: 0; gap: 2px; }
+  .mainnav a { padding: 0 10px; gap: 5px; font-size: 10px; }
+  .mainnav a.on::before { width: 5px; height: 5px; }
+  #help, .save-state { display: none; }
+  .live-led span { display: none; }
+  .body { padding: 0 6px 6px; }
+  .band-page { padding: 10px; }
+  .band-wrap, .band-cols { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .band-wrap > *, .band-cols > *, .band-item, .band-item .grow { min-width: 0; }
+  .band-detail .name-inp { width: 100%; max-width: 100%; }
+  .band-detail .page-head { gap: 8px; }
+  dialog { max-width: calc(100vw - 16px); }
+  .sl-wrap { flex-direction: column; gap: 10px; padding: 8px; overflow: auto; }
+  .sl-list { width: auto; flex-direction: row; overflow-x: auto; border-right: 0; background: transparent; padding: 0 0 4px; }
+  .sl-item { flex: none; min-width: 140px; }
+  .sl-main { padding: 0; overflow: visible; }
+  .sl-head label.field, .sl-head .inp { width: 100%; max-width: 100%; }
+  .sl-row { flex-wrap: wrap; }
+  .sl-row select.inp { max-width: 100%; flex: 1 1 140px; min-width: 0; }
+  .hint, .toolbar .hint { white-space: normal; min-width: 0; }
+  .toolbar { flex-wrap: wrap; }
+  .toolbar .hint { flex: 1 1 100%; }
+}
