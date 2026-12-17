@@ -560,6 +560,9 @@ h1, .page-head h1, .ed-title { font-family: var(--sans); font-weight: 300; lette
 .cell { border-radius: 6px; }
 .cell.on { background: color-mix(in srgb, var(--tc) 14%, #0a0a0b); border-color: color-mix(in srgb, var(--tc) 40%, #000); }
 .playhead { border-left: 2px solid var(--accent); margin-left: -1px; opacity: .8; }
+.playhead::after { content: ""; position: absolute; top: 0; bottom: 0; left: -8px; width: 16px; pointer-events: auto; cursor: ew-resize; touch-action: none; }
+#ruler, .trow.gh .lane { cursor: ew-resize; touch-action: none; }
+.cell { cursor: pointer; }
 .playhead.on { box-shadow: 0 0 10px var(--accent); }
 .playhead::before { border-top-color: var(--accent); }
 .pv-clock { font-family: var(--dot); color: var(--accent); background: #0a0a0b; border-color: #000; border-radius: 8px; }

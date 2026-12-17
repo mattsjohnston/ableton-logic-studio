@@ -586,7 +586,7 @@ VIEWS.arrange = {
     }
     $('#tl-inner').innerHTML = `
       <div class="playhead" id="playhead"></div>
-      <div class="trow head"><div class="ph">Bar</div><div class="lane" id="ruler" style="width:${W}px" data-tip="Ruler&#10;Click to move the playhead (playback jumps there)" data-tip-pos="below">${ruler}</div></div>
+      <div class="trow head"><div class="ph">Bar</div><div class="lane" id="ruler" style="width:${W}px" >${ruler}</div></div>
       <div class="trow secs"><div class="ph" data-tip="Sections&#10;⌥-click a section to split at a bar · drag edges to move · double-click to rename · right-click for more" data-tip-pos="below">Sections <span class="hint" style="margin-left:auto">${esc(lineup().name)}</span></div><div class="lane" id="sec-lane" style="width:${W}px">${secs}</div></div>
       ${rows}`;
     const ri = $('#rename');
@@ -735,11 +735,11 @@ function pvAnimate() {
 }
 function drawPlayhead() {
   const ph = $('#playhead'); if (!ph || !S.song) return;
-  const frac = clamp(tpPos() / songSecs(), 0, 1);
+  const frac = clamp((S.scrub ?? tpPos()) / songSecs(), 0, 1);
   ph.style.transform = `translateX(${(frac * S.tlW).toFixed(1)}px)`;
   ph.classList.toggle('on', tpPlaying());
   ph.classList.toggle('live', isLive());
-  if (tpPlaying() && S.zoom) {                       // zoomed in: page the timeline along with the playhead
+  if (tpPlaying() && S.zoom && S.scrub == null) {                       // zoomed in: page the timeline along with the playhead
     const tl = $('#tl'), hdr = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--hdr')) || 268;
     const x = frac * S.tlW, vis = tl.clientWidth - hdr;
     if (x > tl.scrollLeft + vis - 60 || x < tl.scrollLeft) tl.scrollLeft = Math.max(0, x - 80);
@@ -750,7 +750,7 @@ function fmtPos(sec) {
   const bar = Math.floor(beats / bp) + 1, beat = Math.floor(beats % bp) + 1;
   return `${bar}.${beat} · ${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 }
-function updateClock() { const c = $('#pv-clock'); if (c && S.song) c.textContent = fmtPos(tpPos()); }
+function updateClock() { const c = $('#pv-clock'); if (c && S.song) c.textContent = fmtPos(S.scrub ?? tpPos()); }
 
 const ENGINE_SEG = () => `<span class="lbl">Engine</span><div class="seg" role="group" aria-label="Engine">
       <button data-act="engine" data-eng="browser" aria-pressed="${!isLive()}" data-tip="Browser engine&#10;Previews stems and a simple synth in the browser (rehearsal aid)">Browser</button>
@@ -2365,11 +2365,6 @@ function wire() {
 
   main.addEventListener('click', (ev) => {
     if (ev.target.closest('[data-act]')) return;
-    const ru = ev.target.closest('#ruler');
-    if (ru) {
-      tpSeek(beatAt(ru, ev.clientX) * spb());
-      return;
-    }
     const sec = ev.target.closest('.sec');
     if (sec && !ev.target.closest('input')) {
       if (ev.altKey) splitSection(sec.dataset.sid, beatAt($('#sec-lane'), ev.clientX));
@@ -2379,6 +2374,7 @@ function wire() {
     }
     const cell = ev.target.closest('.cell');
     if (cell && ev.altKey) { mutate(() => setOverride(cell.dataset.part, cell.dataset.sid, null)); return; }
+    if (cell && !ev.target.closest('input, button')) { const ru = $('#ruler'); if (ru) tpSeek(beatAt(ru, ev.clientX) * spb()); return; }
     const card = ev.target.closest('.card');
     if (card) { cardClick(card, ev); return; }
     const ph = ev.target.closest('.ph[data-part]');
@@ -2394,7 +2390,21 @@ function wire() {
       openMenu(ev.clientX, ev.clientY, treatmentItems(lineupT(p), (t) => mutate(() => setLineupT(pid, t)), `${p.name} · ${lineup().name}`));
     }
   });
-  main.addEventListener('pointerdown', (ev) => { const b = ev.target.closest('.bound'); if (b && ev.button === 0) startBoundaryDrag(b, ev); });
+  main.addEventListener('pointerdown', (ev) => {
+    const b = ev.target.closest('.bound'); if (b && ev.button === 0) { startBoundaryDrag(b, ev); return; }
+    // ruler, group rows and the playhead itself: press or drag to move the playhead (playback jumps when you let go)
+    if (ev.button !== 0 || !ev.target.closest('#ruler, .trow.gh .lane, #playhead')) return;
+    const ru = $('#ruler'); if (!ru) return;
+    ev.preventDefault();
+    const at = (e) => beatAt(ru, e.clientX) * spb();
+    S.scrub = at(ev); drawPlayhead(); updateClock();
+    const move = (e) => { S.scrub = at(e); drawPlayhead(); updateClock(); };
+    const up = (e) => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      const sec = at(e); S.scrub = null; tpSeek(sec);
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  });
   main.addEventListener('mousemove', (ev) => {
     const g = $('#split-guide'); if (!g) return;
     const lane = ev.target.closest('#sec-lane');
