@@ -371,7 +371,7 @@ function applyIssueMarkers() {
 }
 
 // ---------------------------------------------------------------- rendering
-function render() { renderTop(); renderMain(); renderSide(); }
+function render() { renderTop(); renderMain(); renderSide(); mtSync(); }
 
 function renderTop() {
   const editor = SONG_VIEWS.has(S.view) && !!S.song;
@@ -594,6 +594,97 @@ VIEWS.arrange = {
     drawPlayhead();
   },
 };
+
+
+// ---------- musical typing: a floating on-screen keyboard played with the computer keys (like Logic's)
+const MT = { open: pref.get('mt.open', false), col: pref.get('mt.col', false), pos: pref.get('mt.pos', null), base: 48, vel: 98, bend: 0, mod: 0, sus: false, keys: new Map(), el: null };
+const MT_WHITE = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', "'"];
+const MT_WSEMI = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17];
+const MT_BLACK = [['w', 1, 0], ['e', 3, 1], ['t', 6, 3], ['y', 8, 4], ['u', 10, 5], ['o', 13, 7], ['p', 15, 8]];   // key, semitones, sits right of this white key
+const MT_NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const mtName = (n) => MT_NOTES[n % 12] + (Math.floor(n / 12) - 2);       // C3 = 60, the Logic / Live convention
+const MT_MODS = [0, 0, 8, 16, 26, 40, 60, 90];                           // keys 3-8: vibrato depth in cents
+function mtBuild() {
+  if (MT.el) return;
+  const W = 46, white = MT_WHITE.map((k, i) => `<div class="mt-w" data-k="${k}" style="left:${i * W}px"><i>${k === "'" ? '’' : k.toUpperCase()}</i></div>`).join('');
+  const black = MT_BLACK.map(([k, , after]) => `<div class="mt-b" data-k="${k}" style="left:${(after + 1) * W - 15}px"><i>${k.toUpperCase()}</i></div>`).join('');
+  const num = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<div class="mt-f ${n < 3 ? 'bend' : 'mod'}" data-k="${n}"><b>${n === 1 ? '−' : n === 2 ? '+' : n === 3 ? 'off' : n === 8 ? 'max' : ''}</b><i>${n}</i></div>`).join('');
+  const d = document.createElement('div');
+  d.id = 'mtype'; d.className = 'mtype'; d.hidden = true;
+  d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Musical typing');
+  d.innerHTML = `
+    <div class="mt-bar"><button class="mt-btn" data-mt="close" aria-label="Close musical typing" data-tip="Close&#10;⌘K">✕</button><b>Musical Typing</b><button class="mt-btn" data-mt="collapse" aria-label="Collapse" data-tip="Collapse / expand">▾</button></div>
+    <div class="mt-body">
+      <div class="mt-over" id="mt-over" data-tip="Where the keys are&#10;Z / X move the whole keyboard an octave"><i id="mt-win"></i></div>
+      <div class="mt-top"><span class="mt-l">Pitch Bend: <b id="mt-bend">0</b></span><div class="mt-nums">${num}</div><span class="mt-l">Modulation</span></div>
+      <div class="mt-mid"><div class="mt-f sus" data-k="tab"><b>sustain</b><i>tab</i></div><div class="mt-keys" style="width:${MT_WHITE.length * W}px">${white}${black}</div></div>
+      <div class="mt-bot"><span class="mt-l">Octave: <b id="mt-oct"></b></span>
+        <div class="mt-f oct" data-k="z"><b>−</b><i>Z</i></div><div class="mt-f oct" data-k="x"><b>+</b><i>X</i></div>
+        <div class="mt-f vel" data-k="c"><b>−</b><i>C</i></div><div class="mt-f vel" data-k="v"><b>+</b><i>V</i></div>
+        <span class="mt-l"><b id="mt-vel"></b> : Velocity</span></div>
+    </div>`;
+  document.body.appendChild(d); MT.el = d;
+  d.addEventListener('pointerdown', (ev) => {
+    const btn = ev.target.closest('[data-mt]');
+    if (btn) { if (btn.dataset.mt === 'close') mtToggle(false); else { MT.col = !MT.col; pref.set('mt.col', MT.col); mtPaint(); } return; }
+    const key = ev.target.closest('[data-k]');
+    if (key) { ev.preventDefault(); key.setPointerCapture(ev.pointerId); mtPress(key.dataset.k, 'mouse'); const up = () => { mtRelease(key.dataset.k, 'mouse'); key.removeEventListener('pointerup', up); key.removeEventListener('pointercancel', up); }; key.addEventListener('pointerup', up); key.addEventListener('pointercancel', up); return; }
+    const bar = ev.target.closest('.mt-bar');
+    if (bar) {                                                  // drag the window around by its title bar
+      const r = d.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;
+      const move = (e) => { MT.pos = [clamp(e.clientX - dx, 0, innerWidth - 80), clamp(e.clientY - dy, 0, innerHeight - 40)]; mtPlace(); };
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); pref.set('mt.pos', MT.pos); };
+      addEventListener('pointermove', move); addEventListener('pointerup', up);
+    }
+  });
+  addEventListener('resize', mtPlace);
+}
+function mtPlace() {
+  const d = MT.el; if (!d) return;
+  const r = d.getBoundingClientRect(), pos = MT.pos || [Math.max(8, (innerWidth - r.width) / 2), Math.max(8, innerHeight - r.height - 24)];
+  d.style.left = clamp(pos[0], 0, Math.max(0, innerWidth - r.width)) + 'px'; d.style.top = clamp(pos[1], 0, Math.max(0, innerHeight - 36)) + 'px';
+}
+function mtPaint() {
+  const d = MT.el; if (!d) return;
+  d.classList.toggle('col', MT.col);
+  $('#mt-bend').textContent = MT.bend; $('#mt-oct').textContent = mtName(MT.base); $('#mt-vel').textContent = MT.vel;
+  $('#mt-win').style.cssText = `left:${(MT.base / 128) * 100}%;width:${(18 / 128) * 100}%`;
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) d.querySelector(`.mt-f[data-k="${n}"]`).classList.toggle('on', n === 1 ? MT.bend < 0 : n === 2 ? MT.bend > 0 : n === 3 ? MT.mod === 0 : MT.mod >= MT_MODS[n - 1]);
+  const bt = $('#mtype-btn'); if (bt) bt.setAttribute('aria-pressed', String(MT.open));
+}
+function mtSync() { const on = MT.open && SONG_VIEWS.has(S.view) && !!S.song; mtBuild(); MT.el.hidden = !on; if (on) { mtPlace(); mtPaint(); } else mtAllOff(); const bt = $('#mtype-btn'); if (bt) bt.setAttribute('aria-pressed', String(MT.open)); }
+function mtToggle(on = !MT.open) { MT.open = on; pref.set('mt.open', on); if (!on) mtAllOff(); mtSync(); }
+function mtAllOff() { MT.keys.clear(); PV.liveAllOff(); MT.sus = false; MT.bend = 0; MT.mod = 0; if (MT.el) for (const e of $$('#mtype .on')) e.classList.remove('on'); }
+const mtEl = (k) => MT.el?.querySelector(`[data-k="${CSS.escape(k)}"]`);
+function mtPress(k, src) {
+  const id = k + src; if (MT.keys.has(id)) return;
+  const wi = MT_WHITE.indexOf(k), bi = MT_BLACK.findIndex((b) => b[0] === k);
+  if (wi >= 0 || bi >= 0) {
+    const pitch = clamp(MT.base + (wi >= 0 ? MT_WSEMI[wi] : MT_BLACK[bi][1]), 0, 127);
+    MT.keys.set(id, pitch); PV.liveOn(pitch, MT.vel / 127);
+  } else if (k === 'z' || k === 'x') { PV.liveAllOff(); MT.keys.clear(); MT.base = clamp(MT.base + (k === 'x' ? 12 : -12), 0, 108); mtPaint(); MT.keys.set(id, -1); }
+  else if (k === 'c' || k === 'v') { MT.vel = clamp(MT.vel + (k === 'v' ? 8 : -8), 1, 127); mtPaint(); MT.keys.set(id, -1); }
+  else if (k === 'tab') { MT.sus = true; PV.liveSustain(true); MT.keys.set(id, -1); }
+  else if (k === '1' || k === '2') { MT.bend = k === '2' ? 2 : -2; PV.liveBend(MT.bend); mtPaint(); MT.keys.set(id, -1); }
+  else if (/^[3-8]$/.test(k)) { MT.mod = MT_MODS[+k - 1]; PV.liveMod(MT.mod); mtPaint(); MT.keys.set(id, -1); }
+  else return;
+  mtEl(k)?.classList.add('on');
+}
+function mtRelease(k, src) {
+  const id = k + src, pitch = MT.keys.get(id); if (pitch === undefined) return;
+  MT.keys.delete(id);
+  if (pitch >= 0) PV.liveOff(pitch);
+  else if (k === 'tab') { MT.sus = false; PV.liveSustain(false); }
+  else if (k === '1' || k === '2') { MT.bend = 0; PV.liveBend(0); mtPaint(); }
+  if (!(k === '3' || /^[4-8]$/.test(k))) mtEl(k)?.classList.remove('on');
+}
+function mtKey(ev, down) {
+  if (ev.altKey) return false;
+  const k = ev.key === 'Tab' ? 'tab' : ev.key.toLowerCase();
+  if (!(MT_WHITE.includes(k) || MT_BLACK.some((b) => b[0] === k) || ['z', 'x', 'c', 'v', 'tab'].includes(k) || /^[1-8]$/.test(k))) return false;
+  if (down) { if (!ev.repeat) mtPress(k, 'kb'); } else mtRelease(k, 'kb');
+  return true;
+}
 
 // ---------- preview playback (Web Audio; see preview.js)
 const PV = new Preview((st) => { S.pv.state = st; if (S.view === 'arrange' && $('#transport')) renderTransport(); if (S.view === 'lineup' && typeof audMark === 'function') audMark(); });
@@ -2174,6 +2265,7 @@ function onAct(act, el, ev) {
     case 'pv-from': if (S.selSec) tpFrom(S.selSec); break;
     case 'pv-loop': tpLoop(curLoop() && !S.selSec ? curLoop() : S.selSec); break;
     case 'pv-zero': tpSeek(0); break;
+    case 'mtype': mtToggle(); break;
     case 'engine': setEngine(el.dataset.eng); break;
     case 'group': S.group = el.dataset.g; pref.set('arr.group', S.group);
       for (const b of $$('[data-act=group]')) b.setAttribute('aria-pressed', String(b.dataset.g === S.group));
@@ -2552,8 +2644,8 @@ function wire() {
   $('#help').addEventListener('click', showHelp);
 
   document.addEventListener('keydown', onKey);
-  document.addEventListener('keyup', (ev) => { if (ev.key === 'Alt') document.body.classList.remove('alt'); });
-  addEventListener('blur', () => document.body.classList.remove('alt'));
+  document.addEventListener('keyup', (ev) => { if (ev.key === 'Alt') document.body.classList.remove('alt'); if (MT.el && !MT.el.hidden) mtKey(ev, false); });
+  addEventListener('blur', () => { document.body.classList.remove('alt'); mtAllOff(); });
   addEventListener('beforeunload', (ev) => { if (dirty() || bandDirty() || slDirty()) { ev.preventDefault(); ev.returnValue = ''; } });
   let raf = 0;
   new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (S.song && S.view === 'arrange' && $('#tl')) VIEWS.arrange.fill(); }); }).observe(main);
@@ -2607,7 +2699,7 @@ const HOW_STEPS = [
 function showHelp(tab = 'how') {
   const m = isMac ? '⌘' : 'Ctrl';
   const rows = [[`${m} S`, 'Save song + band'], [`${m} Z / ⇧${m} Z`, 'Undo / redo'], [`${m} B`, 'Build the Live set'], ['1 2', 'Arrange / Lineups'],
-    ['Space', 'Preview: play / stop'], ['P', 'Preview from the selected section'], ['L', 'Loop the selected section'], ['Home', 'Playhead to bar 1'],
+    ['Space', 'Preview: play / stop'], ['P', 'Preview from the selected section'], ['L', 'Loop the selected section'], ['Home', 'Playhead to bar 1'], ['⌘K', 'Musical typing: play notes with A S D F… (Z/X octave, C/V velocity, Tab sustain)'],
     ['← →', 'Select section'], ['Enter', 'Rename section'], ['S', 'Split section (or ⌥-click at a bar)'], ['M', 'Merge with next'], ['V', 'Toggle vamp'],
     ['Drag chip → cell', 'Override one section'], ['⌥-click cell', 'Clear override'], ['Right-click', 'Context menus everywhere'],
     ['Card + 1–9 / 0', 'Assign focused card to a rig zone / Playback'], ['⌥↑ / ⌥↓', 'Move the focused setlist row'], ['Esc', 'Clear selection / close'], ['?', 'This help']];
@@ -2649,8 +2741,10 @@ function onKey(ev) {
     }
     return;
   }
+  if (mod && ev.key.toLowerCase() === 'k' && SONG_VIEWS.has(S.view) && S.song) { ev.preventDefault(); mtToggle(); return; }
   if ($('#dlg').open) return;
   const typing = ev.target.closest?.('input, textarea, select, [contenteditable]');
+  if (MT.open && !typing && !mod && !ev.ctrlKey && !ev.metaKey && !MT.el.hidden && mtKey(ev, true)) { ev.preventDefault(); return; }
   if (mod && ev.key.toLowerCase() === 'z' && !typing) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
   if (typing || mod || ev.ctrlKey || ev.metaKey) return;
   if (['1', '2'].includes(ev.key) && SONG_VIEWS.has(S.view) && !ev.target.closest?.('.card')) { setView(['arrange', 'lineup'][+ev.key - 1]); return; }

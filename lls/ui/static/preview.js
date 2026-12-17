@@ -265,6 +265,44 @@ export class Preview {
     }
   }
 
+  // ---- live notes for musical typing: sounds while held, optional sustain pedal, pitch bend and vibrato
+  liveInit() {
+    if (this.live) return this.live;
+    const ctx = this.ensureCtx();
+    const bus = ctx.createGain(), mod = ctx.createGain(), lfo = ctx.createOscillator();
+    bus.connect(this.master); mod.gain.value = 0; lfo.frequency.value = 5.5; lfo.connect(mod); lfo.start();
+    return (this.live = { bus, mod, voices: new Map(), pending: new Set(), sus: false, bend: 0 });
+  }
+  liveOn(pitch, vel = 0.8) {
+    this.unlock(); const L = this.liveInit(), ctx = this.ctx, t = ctx.currentTime;
+    this.liveRelease(pitch, true);
+    L.pending.delete(pitch);
+    const P = SYN.keys, f = mtof(pitch), filt = ctx.createBiquadFilter(), amp = ctx.createGain(), peak = P.g * (0.35 + 0.65 * vel);
+    filt.type = 'lowpass'; filt.Q.value = P.q;
+    filt.frequency.setValueAtTime(P.f + P.fenv * vel, t); filt.frequency.setTargetAtTime(P.f, t + P.a, P.d);
+    amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(peak, t + P.a); amp.gain.setTargetAtTime(peak * P.sus, t + P.a, P.d / 3);
+    filt.connect(amp).connect(L.bus);
+    const oscs = [];
+    for (const [type, det, semi, lvl] of P.osc) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.value = f * 2 ** (semi / 12); o._det = det; o.detune.value = det + L.bend * 100; g.gain.value = lvl;
+      L.mod.connect(o.detune); o.connect(g).connect(filt); o.start(t); oscs.push(o);
+    }
+    L.voices.set(pitch, { amp, oscs });
+  }
+  liveRelease(pitch, quick = false) {
+    const L = this.live, v = L?.voices.get(pitch); if (!v) return;
+    const t = this.ctx.currentTime, r = quick ? 0.02 : SYN.keys.r;
+    v.amp.gain.cancelAndHoldAtTime?.(t); v.amp.gain.setTargetAtTime(0, t, r / 3);
+    for (const o of v.oscs) { try { o.stop(t + r * 6 + 0.05); } catch { /* already stopped */ } setTimeout(() => { try { L.mod.disconnect(o.detune); } catch { /* gone */ } }, (r * 6 + 0.2) * 1000); }
+    L.voices.delete(pitch);
+  }
+  liveOff(pitch) { const L = this.live; if (!L) return; if (L.sus) L.pending.add(pitch); else this.liveRelease(pitch); }
+  liveSustain(on) { const L = this.liveInit(); L.sus = on; if (!on) { for (const p of L.pending) this.liveRelease(p); L.pending.clear(); } }
+  liveBend(semis) { const L = this.liveInit(), t = this.ctx.currentTime; L.bend = semis; for (const v of L.voices.values()) for (const o of v.oscs) o.detune.setTargetAtTime(o._det + semis * 100, t, 0.015); }
+  liveMod(cents) { const L = this.liveInit(); L.mod.gain.setTargetAtTime(cents, this.ctx.currentTime, 0.05); }
+  liveAllOff() { const L = this.live; if (!L) return; L.sus = false; L.pending.clear(); for (const p of [...L.voices.keys()]) this.liveRelease(p); }
+
   beep(t, accent) {
     const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain();
     o.frequency.value = accent ? 1500 : 1000;
