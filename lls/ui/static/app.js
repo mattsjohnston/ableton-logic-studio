@@ -2546,7 +2546,7 @@ const HOW_STEPS = [
 
 function showHelp(tab = 'how') {
   const m = isMac ? '⌘' : 'Ctrl';
-  const rows = [[`${m} S`, 'Save song + band'], [`${m} Z / ⇧${m} Z`, 'Undo / redo'], [`${m} B`, 'Build the Live set'], ['1 2 3 4', 'Arrange / Lineup / Band / Setlists'],
+  const rows = [[`${m} S`, 'Save song + band'], [`${m} Z / ⇧${m} Z`, 'Undo / redo'], [`${m} B`, 'Build the Live set'], ['1 2', 'Arrange / Lineups'],
     ['Space', 'Preview: play / stop'], ['P', 'Preview from the selected section'], ['L', 'Loop the selected section'], ['Home', 'Playhead to bar 1'],
     ['← →', 'Select section'], ['Enter', 'Rename section'], ['S', 'Split section (or ⌥-click at a bar)'], ['M', 'Merge with next'], ['V', 'Toggle vamp'],
     ['Drag chip → cell', 'Override one section'], ['⌥-click cell', 'Clear override'], ['Right-click', 'Context menus everywhere'],
