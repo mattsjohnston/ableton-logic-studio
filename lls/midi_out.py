@@ -33,6 +33,9 @@ def _load():
     cm.MIDIPacketListAdd.restype = ctypes.c_void_p
     cm.MIDIPacketListAdd.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_ulong, ctypes.c_char_p]
     cm.MIDIReceived.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+    libc = ctypes.CDLL(None)
+    libc.mach_absolute_time.restype = ctypes.c_uint64
+    cm._now = libc.mach_absolute_time
     cm.MIDIObjectSetIntegerProperty.argtypes = [ctypes.c_uint32, ctypes.c_void_p, ctypes.c_int32]
     return cf, cm
 
@@ -74,7 +77,9 @@ def send(data: bytes) -> bool:
     cm = _state["cm"]
     buf = ctypes.create_string_buffer(512)
     pkt = cm.MIDIPacketListInit(buf)
-    pkt = cm.MIDIPacketListAdd(buf, 512, pkt, 0, len(data), bytes(data))
+    # stamp with the real host time, like hardware does: a timestamp of 0 ("now") gets the port's activity light blinking in Live
+    # but its tracks can ignore the message as stale
+    pkt = cm.MIDIPacketListAdd(buf, 512, pkt, cm._now(), len(data), bytes(data))
     if not pkt: return False
     return cm.MIDIReceived(_state["endpoint"], buf) == 0
 
