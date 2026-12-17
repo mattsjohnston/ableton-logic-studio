@@ -25,7 +25,7 @@ const TDESC = {
 const LIVE = new Set(['live-vocal', 'live-midi', 'live-looped', 'live-drums', 'live-guitar']);
 const RIG_KINDS = ['keys', 'drums', 'guitar', 'bass', 'vocal', 'grid'];
 const RIG_ICON = { keys: '🎹', drums: '🥁', guitar: '🎸', bass: '🎸', vocal: '🎤', grid: '▦' };
-const SEC_COLORS = ['#ff4fa3', '#b452ff', '#4f7dff', '#27d7ff', '#2ee6c0', '#ffb23d', '#ff8a3d', '#8c7dff'];
+const SEC_COLORS = ['#d8cdbb', '#93a9c0', '#d1b184', '#a59fb6', '#86a69c', '#c79688', '#8ba0a6', '#b9a69d'];   // muted: sections tell apart without shouting
 const PLAYBACK_ZONES = [['backing-audio', 'Backing audio'], ['midi-clip', 'MIDI clips'], ['audio-loop', 'Audio loops'], ['click', 'Click'], ['dropped', 'Dropped']];
 const LAPTOP = new Set(['backing-audio', 'audio-loop', 'midi-clip']);   // what the laptop plays (= preview "Lineup backing")
 const VIEW_IDS = ['songs', 'arrange', 'lineup', 'band', 'setlists', 'live', 'import'];
@@ -1519,7 +1519,7 @@ function parseNote(v) {
   const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1].toUpperCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
   const n = (+m[3] + 2) * 12 + base; return n >= 0 && n <= 127 ? n : null;
 }
-const ZONE_COLORS = ['#ff6b4a', '#5fb4e8', '#e8c35f', '#8fd18a', '#c58ae8', '#e88aa8', '#7fe0d0', '#b0b0b8'];
+const ZONE_COLORS = ['#ff6b4a', '#93a9c0', '#d1b184', '#86a69c', '#a59fb6', '#c79688', '#8ba0a6', '#b0b0b8'];
 function zoneStrip(zones) {
   const lo = 21, hi = 108, w = 100 / (hi - lo + 1), black = new Set([1, 3, 6, 8, 10]);
   let keys = '';

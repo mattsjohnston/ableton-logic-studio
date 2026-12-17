@@ -1,14 +1,16 @@
-/* LLS — dense pro-tool look, synthwave accents. Dark default, light via [data-theme=light]. */
+@font-face { font-family: Outfit; src: url(/static/fonts/Outfit.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: DotGothic16; src: url(/static/fonts/DotGothic16.woff2) format('woff2'); font-display: swap; }
+/* LLS: the Stage Deck's look (graphite chassis, black screen, one coral accent). Dark default, light via [data-theme=light]. */
 :root {
   --bg: #0a0a0b; --bg2: #161618; --panel: #101012; --panel2: #1a1a1d; --line: #242428; --line2: #34343a;
   --text: #f1efe9; --muted: #8f8f96; --faint: #5d5d65; --hover: rgba(255,255,255,.05); --sel: rgba(255,107,74,.18);
-  --accent: #ff6b4a; --accent2: #ff8a6b; --accent3: #7fb3ff;
+  --accent: #ff6b4a; --accent2: #ff8a6b; --accent3: #9db3ca;
   --grad: linear-gradient(#ff7a5a, #e85a3a);
-  --err: #ff5470; --warn: #ffb23d; --ok: #3ee6a0;
-  --t-live-vocal: #ff4fa3; --t-live-midi: #b06bff; --t-live-looped: #8c7dff; --t-live-drums: #ff8a3d;
-  --t-live-guitar: #ffd23d; --t-backing-audio: #27c4ff; --t-audio-loop: #2ee6c0; --t-midi-clip: #4f7dff;
-  --t-click: #8a93a8; --t-dropped: #5a5370;
-  --i-analoglab: #ff6fb8; --i-logic: #8d95ad; --i-audio: #2ee6c0; --i-drumrack: #ff8a3d;
+  --err: #ff5a5f; --warn: #e8b04a; --ok: #7fcf9d;
+  --t-live-vocal: #e6d6bf; --t-live-midi: #9db3ca; --t-live-looped: #8ea3ba; --t-live-drums: #d3b283;
+  --t-live-guitar: #c9b17b; --t-backing-audio: #7f8a98; --t-audio-loop: #86a69c; --t-midi-clip: #8796b3;
+  --t-click: #6f6f77; --t-dropped: #4d4d54;
+  --i-analoglab: #d6a6a0; --i-logic: #8d95ad; --i-audio: #86a69c; --i-drumrack: #d3b283;
   --hdr: 268px; --row: 30px; --radius: 5px;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   --shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 0 1px var(--line2);
@@ -535,3 +537,68 @@ a.btn { text-decoration: none; color: inherit; }
 .zrow { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .zdot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .inp.bad { border-color: #e5484d; }
+
+
+/* ================= v2 skin: the Stage Deck's language over the whole app ================= */
+:root { --dot: DotGothic16, var(--mono); --sans: Outfit, -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
+  --tile: linear-gradient(#17171a, #121214); --btn: linear-gradient(#222225, #1a1a1c); --edge: #ffffff12; --radius: 10px; }
+body { font-family: var(--sans); font-size: 13px; letter-spacing: .005em; background: #0c0c0d; }
+h1, .page-head h1, .ed-title { font-family: var(--sans); font-weight: 300; letter-spacing: -.01em; }
+.lbl, .field, table.rigs th, .lcard h3, .fcard h3, .side-tabs button, .zone-h .io, .zone-h, .tip-key, kbd { font-family: var(--dot); letter-spacing: .08em; }
+/* chrome: bars are the metal, tiles are quiet */
+.top { background: linear-gradient(#1b1b1d, #141416); border-bottom: 1px solid #000; box-shadow: 0 1px 0 #ffffff0d inset; height: 52px; }
+.top::after { display: none; }
+.btn, .sel, .tabs { border-radius: 10px; }
+.btn { background: var(--btn); border: 1px solid #000; box-shadow: inset 0 1px 0 var(--edge), 0 2px 5px #0007; color: var(--text); height: 30px; }
+.btn:hover { background: linear-gradient(#27272a, #1e1e20); border-color: #000; }
+.btn:active { box-shadow: inset 0 1px 3px #000a; }
+.btn.primary { background: var(--grad); border-color: #000; color: #1d0c06; box-shadow: inset 0 1px 0 #ffffff40, 0 2px 6px #0008; font-weight: 600; }
+.btn.small { height: 26px; border-radius: 9px; }
+.btn.icon { border-radius: 9px; }
+.tabs { background: #0d0d0e; border: 1px solid #000; padding: 3px; box-shadow: inset 0 1px 3px #000c, 0 1px 0 #ffffff0d; }
+.tabs button { border-radius: 8px; padding: 4px 12px; font-family: var(--dot); letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
+.tabs button[aria-selected=true] { background: var(--btn); box-shadow: inset 0 1px 0 var(--edge), 0 1px 4px #000a; color: var(--text); }
+.inp, .sel { background: #0b0b0c; border: 1px solid #000; border-radius: 8px; box-shadow: inset 0 1px 3px #000b, 0 1px 0 #ffffff0c; }
+.inp:focus { border-color: #000; box-shadow: inset 0 1px 3px #000b, 0 0 0 1px var(--accent); }
+/* the work area is the screen: black glass in a thin bezel with a soft sheen */
+.body { padding: 0 10px 10px; background: linear-gradient(#141416, #0e0e10); gap: 10px; }
+#main { position: relative; border-radius: 16px; background: #050506; border: 2px solid #000; overflow: hidden;
+  box-shadow: inset 0 2px 0 #ffffff1c, 0 2px 0 #ffffff1c, 0 10px 18px #0009; }
+#main::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 20; border-radius: 14px;
+  background: linear-gradient(115deg, #ffffff0a 0%, #ffffff03 38%, transparent 55%); }
+.editor-bar, #edbar { background: linear-gradient(#1b1b1d, #141416); }
+#side { border-radius: 16px; background: #050506; border: 2px solid #000; box-shadow: inset 0 2px 0 #ffffff14, 0 2px 0 #ffffff14; overflow: hidden; }
+.toolbar { background: transparent; border-bottom: 1px solid #1a1a1d; }
+/* tiles */
+.card, .fcard, .lcard, .zone, .sl-row, .band-item { border-radius: 12px; }
+.card { background: var(--tile); border: 1px solid #1c1c1f; box-shadow: inset 0 1px 0 #ffffff0a; }
+.card.sel { background: linear-gradient(#2a1a15, #1d1311); border-color: color-mix(in srgb, var(--accent) 55%, #000); }
+.zone { border: 1px solid #1a1a1d; background: #0a0a0b; }
+.zone-h { text-transform: uppercase; font-size: 10px; color: var(--muted); }
+.zone-h .k { font-weight: 500; }
+.fcard, .lcard { background: var(--tile); border: 1px solid #1c1c1f; box-shadow: inset 0 1px 0 #ffffff0a; }
+.chip { background: #1b1b1e; border: 1px solid #000; box-shadow: inset 0 1px 0 var(--edge); font-family: var(--sans); }
+.chip::before { box-shadow: none; }
+.badge { border-radius: 6px; background: #151517; border-color: #232327; }
+/* timeline */
+.sec { border-radius: 8px; background: linear-gradient(color-mix(in srgb, var(--sc, #888) 22%, #101012), color-mix(in srgb, var(--sc, #888) 12%, #0b0b0c)); border: 1px solid color-mix(in srgb, var(--sc, #888) 35%, #000); }
+.sec .sname { font-family: var(--sans); font-weight: 500; letter-spacing: .01em; }
+.sec .sbars { font-family: var(--dot); }
+.cell { border-radius: 6px; }
+.cell.on { background: color-mix(in srgb, var(--tc) 14%, #0a0a0b); border-color: color-mix(in srgb, var(--tc) 40%, #000); }
+.playhead { border-left-color: var(--accent); }
+.playhead.on { box-shadow: 0 0 10px var(--accent); }
+.playhead::before { border-top-color: var(--accent); }
+.pv-clock { font-family: var(--dot); color: var(--accent); background: #0a0a0b; border-color: #000; border-radius: 8px; }
+.mainnav a { font-family: var(--dot); letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
+.mainnav a.on { background: var(--btn); border: 1px solid #000; box-shadow: inset 0 1px 0 var(--edge), 0 1px 4px #000a; }
+.song-card { border-radius: 16px; background: var(--tile); border: 1px solid #1c1c1f; box-shadow: inset 0 1px 0 #ffffff0a, 0 6px 14px #0006; }
+.lcard h3, .fcard h3 { color: var(--muted); font-weight: 400; font-size: 10px; text-transform: uppercase; }
+
+/* toggles read as little physical keys with an LED, not outlined bubbles */
+.ptog { height: 26px; padding: 0 11px 0 22px; border-radius: 9px; border: 1px solid #000; background: var(--btn); box-shadow: inset 0 1px 0 var(--edge), 0 2px 4px #0007;
+  color: var(--muted); position: relative; font-family: var(--dot); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.ptog::before { content: ""; position: absolute; left: 9px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #2a2a2e; box-shadow: inset 0 1px 1px #000; }
+.ptog[aria-pressed=true] { color: var(--text); border-color: #000; background: var(--btn); }
+.ptog[aria-pressed=true]::before { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.perf-toggles .ptog, .toolbar .ptog { height: 26px; }
