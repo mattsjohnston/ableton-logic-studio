@@ -652,12 +652,17 @@ function mtBuild() {
       try { key.releasePointerCapture(ev.pointerId); } catch { /* touch captures implicitly; we track by position instead */ }
       const isNote = (k) => MT_WHITE.includes(k) || MT_BLACK.some((b) => b[0] === k);
       let cur = key.dataset.k;
+      const glide = isNote(cur), board = key.closest('.mt-keys, .mt-mini');
       mtPress(cur, 'mouse');
       const move = (e) => {                                   // drag across the keys: whichever key is under the pointer is the one sounding (a glissando)
-        if (!isNote(cur)) return;
+        if (!glide) return;
         const nk = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#mtype [data-k]')?.dataset.k;
         const next = nk && isNote(nk) ? nk : null;
         if (next === cur) return;
+        if (!next) {                                          // a hairline gap between keys is not "off the keyboard": keep the note until the pointer really leaves
+          const b = board?.getBoundingClientRect();
+          if (cur && b && e.clientX >= b.left - 2 && e.clientX <= b.right + 2 && e.clientY >= b.top - 2 && e.clientY <= b.bottom + 2) return;
+        }
         if (cur) mtRelease(cur, 'mouse');
         cur = next;
         if (cur) mtPress(cur, 'mouse');
