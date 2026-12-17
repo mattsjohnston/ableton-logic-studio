@@ -900,7 +900,11 @@ class Handler(BaseHTTPRequestHandler):
         from lls import liveapp, live_open
         try: app = liveapp.find_live()
         except liveapp.LiveNotFound as e: raise ApiError(503, str(e))
-        return live_open.open_set_async(path, app=app.path)
+        discard = False
+        if os.environ.get("LLS_KEEP_SAVE_PROMPT") != "1":      # opt out: Live's own "Save changes?" prompt stays
+            snap = self._snap()
+            discard = bool(snap.get("connected")) and live_open.looks_built(snap.get("tracks"), snap.get("scenes"))
+        return live_open.open_set_async(path, app=app.path, discard_prompt=discard)
 
     # ---- Live engine (AbletonOSC; lls.live_engine) ----
     def _link(self):

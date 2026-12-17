@@ -4,6 +4,8 @@
 (e.g. "Audio is disabled"), and loads its default set instead. So:
   1. if Live isn't running, start it on its own and wait until its Log.txt says the startup set has loaded;
   2. send the set, then confirm in Log.txt that Live began loading *that* file; resend (max `attempts`) if not.
+When the set being replaced is one of ours (looks_built), its "Save changes?" prompt is answered with Don't Save
+(dismiss_save_prompt); a set you made by hand is never discarded.
 Runs in a background thread (open_set_async) so the web UI answers at once. The show never depends on this.
 """
 import glob, os, subprocess, sys, threading, time
@@ -46,8 +48,41 @@ class LogWatch:
             sleep(poll)
 
 
+def looks_built(tracks, scenes):
+    """Is the set open in Live one of ours (lls.build / lls.showset)? Every built set has a Click track and a STOP scene.
+    Only then is it safe to throw away its unsaved changes: they are only mutes, arms and recorded loops, never your work."""
+    return bool(tracks and scenes and "Click" in tracks and any("STOP" in s for s in scenes))
+
+
+_FIND_DIALOG = '''tell application "System Events" to tell process "Live"
+  repeat with w in windows
+    if subrole of w is "AXDialog" then return "dialog"
+  end repeat
+  return "none"
+end tell'''
+
+
+def dismiss_save_prompt(timeout=12.0, run=subprocess.run, sleep=time.sleep, poll=0.5):
+    """Answer Live's "Save changes?" prompt with Don't Save. Live draws that dialog itself, so macOS can't see its buttons;
+    the only handle is that it is a dialog window of Live (found via System Events) and that "d" is Don't Save.
+    Needs Accessibility permission for the process running this. Returns True if a dialog was dismissed."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        r = run(["osascript", "-e", _FIND_DIALOG], capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.stderr.write("[live] can't look for Live's save prompt (grant Accessibility to this app in System Settings → Privacy & Security): "
+                             f"{(r.stderr or '').strip()[:120]}\n")
+            return False
+        if r.stdout.strip() == "dialog":
+            run(["osascript", "-e", 'tell application "System Events" to tell process "Live" to keystroke "d"'], capture_output=True, text=True)
+            return True
+        sleep(poll)
+    return False
+
+
 def open_set(als, app, running=live_running, popen=subprocess.Popen,
-             watch=LogWatch, startup_timeout=90.0, confirm_timeout=15.0, attempts=3, settle=1.5, sleep=time.sleep):
+             watch=LogWatch, startup_timeout=90.0, confirm_timeout=15.0, attempts=3, settle=1.5, sleep=time.sleep,
+             discard_prompt=False, dismiss=None):
     """app: path to the Live .app (lls.liveapp.find_live().path). Returns True once Live's log shows it loading `als`, False if it never did (message on stderr)."""
     als = os.path.realpath(als)
     run = lambda *args: popen(["open", "-a", app, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -57,8 +92,11 @@ def open_set(als, app, running=live_running, popen=subprocess.Popen,
             sys.stderr.write("[live] Live didn't report a loaded startup set; sending the set anyway\n")
         sleep(settle)
     w = watch()
-    for _ in range(attempts):
+    dismiss = dismiss or dismiss_save_prompt
+    for n in range(attempts):
         run(als)
+        if discard_prompt and n == 0:   # the open stops at "Save changes?" until it is answered, so answer it (while the log wait runs below)
+            threading.Thread(target=dismiss, daemon=True, name="lls-dismiss-save").start()
         if w.wait_for(f'Loading document "{als}"', confirm_timeout, sleep): return True
     sys.stderr.write(f"[live] Live never started loading {als} (a dialog open in Live?)\n")
     return False
