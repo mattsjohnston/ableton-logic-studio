@@ -14,12 +14,12 @@ import copy, json, os, shutil, subprocess, tempfile
 from collections import Counter
 import numpy as np
 
-from . import als, chains, lineup as LU, logic_ctl, sends as SD
+from . import als, chains, lineup as LU, logic_ctl, loops as LP, sends as SD
 from .ingest import write_wav, _read_wav
 
 CLICK_OUT = 3  # interface outputs 3/4 = in-ears (until the output plan is known)
 COLORS = {"backing-audio": 14, "audio-loop": 14, "midi-clip": 5, "click": 0, "needs-stem": 1,
-          "live-vocal": 9, "live-guitar": 3, "live-midi": 25, "live-looped": 25, "live-drums": 12, "placeholder": 58}
+          "live-vocal": 9, "live-guitar": 3, "live-midi": 25, "live-looped": 25, "live-drums": 12, "placeholder": 58, "loop": 20}
 SCENE_COLORS = [14, 20, 3, 9, 25, 16, 6, 12]
 AUDIO_T, MIDI_T, KEYS_T, VOX_T = {"backing-audio", "audio-loop"}, {"midi-clip"}, {"live-midi", "live-looped"}, {"live-vocal", "live-guitar"}
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -172,7 +172,9 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
     a_proto = als.strip_track(tracks.find("AudioTrack"))
     for t in list(tracks):
         if t.tag in ("AudioTrack", "MidiTrack"): tracks.remove(t)
-    secs = song["sections"]; n = len(secs) + 1  # + STOP scene
+    secs = song["sections"]
+    loops_on = LP.enabled(song)
+    n = len(secs) + 1 + (1 if loops_on else 0)  # + STOP scene, + the LOOPS row the loop lanes record into (lls.loops)
     next_tid = max([int(t.get("Id")) for t in tracks] + [0]) + 1
     report, built = [], []
     send_plan = []  # (track, {reverb key: dB}) — heuristic sends by role, applied once the returns exist
@@ -180,12 +182,12 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
     drum_groups = {}  # (performer, rig) -> [part]
     audio_groups = {}  # (performer, rig) -> [part id]  (live-vocal / live-guitar)
 
-    def add_track(proto, name, color, clips):
+    def add_track(proto, name, color, clips, stop_rows=None):
         nonlocal next_tid
         t = copy.deepcopy(proto); t.set("Id", str(next_tid)); next_tid += 1
         ids.renumber(t)
         als.setv(t, "Name/EffectiveName", name); als.setv(t, "Name/UserName", name); als.setv(t, "Color", color)
-        als.fill_slots(t, n, clips)
+        als.fill_slots(t, n, clips, stop_rows)
         built.append(t); return t
 
     stem_cache = {}
@@ -349,6 +351,18 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
         report.append((f"Drums ({who}/{rig_id})", "live-drums",
                        f"{note}: {', '.join(pids)}; input {rig.get('midi_port') or 'All Ins'} ch {rig.get('midi_channel') or 'all'}, monitoring In"))
 
+    # loop lanes (lls.loops): per player with a live sound, audio tracks that record into the LOOPS row. No input is wired
+    # here: the server points a lane at the player's sound for the section just before it records.
+    if loops_on:
+        for who, srcs in LP.sources(song, band, res).items():
+            for k in range(1, LP.lane_count(band, who) + 1):
+                nm = LP.lane_name(band, who, k)
+                t = add_track(a_proto, nm, COLORS["loop"], {}, stop_rows=LP.stop_rows(len(secs)))
+                als.route_audio_input(t, None); als.route_main_output(t)
+                als.set_monitoring(t, als.MONITOR_OFF, armed=True)
+                report.append((nm, "loop-lane", f"records from {srcs[0][0]}{' (or the sound live in each section)' if len(srcs) > 1 else ''} "
+                               f"into the LOOPS scene; Off monitoring, armed; no stop button except STOP, so it plays on through sections"))
+
     # sound switching (docs/model.md MVP): several instrument tracks on one MIDI rig -> Auto + armed, and an empty
     # placeholder clip in every section where that track is not sounding live, so its input is blocked there.
     shared = Counter((w, r) for _, w, r, _, _, k in live_tracks if k == "midi")
@@ -396,12 +410,12 @@ def build(song_dir, lineup="default", out_root="out/sets", band_path=None, cues=
         if t.tag == "ReturnTrack": als.fill_slots(t, n, {})
 
     scp = ls.find("Scenes"); sproto = copy.deepcopy(scp.find("Scene")); als.clear(scp)
-    for i, s in enumerate(secs + [{"name": "STOP", "start": None}]):
+    for i, s in enumerate(secs + [{"name": "STOP", "start": None}] + ([{"name": LP.SCENE, "start": None}] if loops_on else [])):
         sc = copy.deepcopy(sproto); sc.set("Id", str(i))
         bar = f" (bar {int(s['start'] // bpb) + 1})" if s["start"] is not None else ""
-        als.setv(sc, "Name", s["name"] + bar); als.setv(sc, "Color", 0 if s["name"] == "STOP" else SCENE_COLORS[i % len(SCENE_COLORS)])
-        als.setv(sc, "Tempo", tempo); als.setv(sc, "IsTempoEnabled", s["name"] != "STOP")
-        if auto_advance and s["name"] != "STOP" and not s.get("vamp"):
+        als.setv(sc, "Name", s["name"] + bar); als.setv(sc, "Color", 0 if s["name"] in ("STOP", LP.SCENE) else SCENE_COLORS[i % len(SCENE_COLORS)])
+        als.setv(sc, "Tempo", tempo); als.setv(sc, "IsTempoEnabled", s["name"] not in ("STOP", LP.SCENE))
+        if auto_advance and s["name"] not in ("STOP", LP.SCENE) and not s.get("vamp"):
             follow_next(sc, s["end"] - s["start"])
         scp.append(sc)
 

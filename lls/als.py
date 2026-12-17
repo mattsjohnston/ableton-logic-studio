@@ -205,7 +205,9 @@ def route_output(track, first_channel):
         r.find(tag).set("Value", v)
 
 
-def fill_slots(track, n_scenes, clips):
+def fill_slots(track, n_scenes, clips, stop_rows=None):
+    """n_scenes slots per list; clips {row: clip}. Every slot gets a stop button (launching another row stops the track),
+    except when stop_rows (a set of rows) is given: only those rows do (loop lanes keep playing through other scenes)."""
     for csl in track.iter("ClipSlotList"):
         if csl.find("ClipSlot") is None: continue  # return tracks keep an empty list
         proto = copy.deepcopy(csl.find("ClipSlot")); clear(proto.find("ClipSlot/Value"))
@@ -213,7 +215,7 @@ def fill_slots(track, n_scenes, clips):
         for i in range(n_scenes):
             s = copy.deepcopy(proto); s.set("Id", str(i))
             hs = s.find("HasStop")
-            if hs is not None: hs.set("Value", "true")
+            if hs is not None: hs.set("Value", "true" if stop_rows is None or i in stop_rows else "false")
             csl.append(s)
     main = track.find("DeviceChain/MainSequencer/ClipSlotList")
     for i, clip in clips.items():

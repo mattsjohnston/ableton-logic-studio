@@ -395,6 +395,49 @@ WIDGETS.pads = {
   },
 };
 
+// ---------------------------------------------------------------- looper (loop station on Live clip slots, lls/loops.py)
+const LOOP_TXT = { empty: ['Record', 'tap to record'], recording: ['Recording', 'tap to close the loop'], playing: ['Playing', 'tap to switch off'], stopped: ['Off', 'tap to play'] };
+WIDGETS.looper = {
+  name: 'Looper', desc: 'Loop station: tap to record what you play (starts on the next bar), tap again to close the loop and hear it, tap to switch it off and on. Each lane is a layer; the loop plays on through the song.',
+  def: { w: 4, h: 3 }, min: { w: 2, h: 2 }, opts: [],
+  mount(host, C) {
+    host.innerHTML = '<div class="w-loop"><div class="lp-lanes"></div><div class="lp-src"></div></div>';
+    const box = host.querySelector('.lp-lanes'), srcEl = host.querySelector('.lp-src');
+    let lanes = [], src = '', msg = '', last = 0, inflight = false, built = '', armed = null, armT = 0;
+    const paint = () => {
+      const key = lanes.map((l) => l.k).join(',') + '|' + msg;
+      if (key !== built) {
+        built = key;
+        box.innerHTML = lanes.length
+          ? lanes.map((l) => `<div class="lp" data-k="${l.k}"><button class="pad lpb" data-k="${l.k}"><span class="l">Loop ${l.k}</span><span class="s"></span><i class="led"></i></button><button class="lpx" data-k="${l.k}" title="Throw this loop away">CLEAR</button></div>`).join('')
+          : `<div class="empty">${esc(msg || 'No loop lanes in the open set')}</div>`;
+      }
+      box.querySelectorAll('.lp').forEach((el) => {
+        const l = lanes.find((x) => x.k === +el.dataset.k); if (!l) return;
+        const b = el.querySelector('.lpb'), [name, hint] = LOOP_TXT[l.state] || LOOP_TXT.empty;
+        setText(b.querySelector('.l'), `Loop ${l.k} · ${name}`); setText(b.querySelector('.s'), l.queued ? 'waiting for the bar…' : hint);
+        toggle(b, 'on', l.state === 'playing'); toggle(b, 'rec', l.state === 'recording'); toggle(b, 'q', l.queued);
+        const x = el.querySelector('.lpx'); x.hidden = l.state === 'empty'; toggle(x, 'arm', armed === l.k); setText(x, armed === l.k ? 'SURE?' : 'CLEAR');
+      });
+      setText(srcEl, lanes.length && src ? `records: ${src}` : '');
+    };
+    const refresh = () => {
+      last = performance.now(); if (inflight) return; inflight = true;
+      C.act.loops().then((r) => { lanes = r.lanes || []; src = r.source || ''; msg = ''; }, (e) => { lanes = []; msg = e.message; })
+        .finally(() => { inflight = false; paint(); });
+    };
+    box.addEventListener('click', (e) => {
+      const x = e.target.closest('.lpx'), b = e.target.closest('.lpb');
+      if (x) {
+        const k = +x.dataset.k;
+        if (armed !== k) { armed = k; clearTimeout(armT); armT = setTimeout(() => { armed = null; paint(); }, 2500); paint(); return; }   // two taps: a misfire on stage costs a take
+        armed = null; C.act.loop(k, 'clear').then(refresh);
+      } else if (b) { armed = null; C.act.loop(+b.dataset.k, 'tap').then(refresh); }
+    });
+    return { update(C) { if (!C.me) { if (msg !== 'Pick who you are in the top bar') { lanes = []; msg = 'Pick who you are in the top bar'; paint(); } return; } if (performance.now() - last > 450) refresh(); }, destroy() { clearTimeout(armT); } };
+  },
+};
+
 // ---------------------------------------------------------------- sections list
 WIDGETS.sections = {
   name: 'Sections', desc: 'Every section; tap to jump (when controls are unlocked). Short = a strip of chips.', def: { w: 3, h: 5 }, min: { w: 2, h: 1 }, opts: [],
@@ -464,5 +507,5 @@ WIDGETS.clock = {
   },
 };
 
-export const WIDGET_ORDER = ['section', 'next', 'chord', 'overview', 'runway', 'keys', 'pads', 'tape', 'ring', 'parts', 'sections', 'songs', 'go', 'clock'];
+export const WIDGET_ORDER = ['section', 'next', 'chord', 'overview', 'runway', 'keys', 'pads', 'looper', 'tape', 'ring', 'parts', 'sections', 'songs', 'go', 'clock'];
 export const MINS = Object.fromEntries(Object.entries(WIDGETS).map(([k, v]) => [k, v.min]));

@@ -1,7 +1,7 @@
 """Live engine for the UI: drive a built set in a running Ableton Live through AbletonOSC (lls.live_osc).
 
 Pure helpers (no Live needed):
-  expected_scenes(song)               scene names lls.build writes: "<section> (bar N)" per section, then "STOP"
+  expected_scenes(song)               scene names lls.build writes: "<section> (bar N)" per section, then "STOP", then "LOOPS"
   expected_tracks(song, band, lineup) track names lls.build writes, in order, plus {part id: [track names]}
   mix_plan(...)                       UI solo/mute per part -> mute/solo per Live track index
 LiveLink: one OSC client per process (only one process can bind AbletonOSC's reply port), with a pipelined status
@@ -10,7 +10,7 @@ snapshot (AbletonOSC answers on Live's UI tick, ~100 ms, so everything is asked 
 import threading, time
 from collections import Counter
 
-from . import lineup as LU
+from . import lineup as LU, loops as LP
 from .live_osc import Live, LiveBusy  # noqa: F401  (LiveBusy re-exported for the server)
 
 AUDIO_T, MIDI_T, KEYS_T, VOX_T = {"backing-audio", "audio-loop"}, {"midi-clip"}, {"live-midi", "live-looped"}, {"live-vocal", "live-guitar"}
@@ -23,7 +23,7 @@ def _bpb(song):
 
 def expected_scenes(song):
     bpb = _bpb(song)
-    return [f"{s['name']} (bar {int(s['start'] // bpb) + 1})" for s in song["sections"]] + ["STOP"]
+    return [f"{s['name']} (bar {int(s['start'] // bpb) + 1})" for s in song["sections"]] + ["STOP"] + ([LP.SCENE] if LP.enabled(song) else [])
 
 
 def expected_tracks(song, band, lineup_id):
@@ -76,8 +76,9 @@ def expected_tracks(song, band, lineup_id):
     for (who, _), pids in drum_groups.items():
         n = f"Drums (live: {who})"; drums.append(n)
         for pid in pids: by_part[pid].append(n)
+    lanes = LP.lane_names(band, list(LP.sources(song, band, res))) if LP.enabled(song) else []
     extra = ["Click"] + (["Cues"] if (song.get("options") or {}).get("cues") else [])
-    return inputs + parts_tracks + drums + extra, by_part
+    return inputs + parts_tracks + drums + lanes + extra, by_part
 
 
 def same_names(a, b):
@@ -200,6 +201,46 @@ class LiveLink:
             c = self._c()
             for t in plan:
                 c.set_track_mute(t["index"], t["mute"]); c.set_track_solo(t["index"], t["solo"])
+
+    # ---- loop lanes (lls.loops) ----
+    def loop_states(self, lanes, row):
+        """lanes: Live track indexes of loop lanes, row: the LOOPS scene index. -> [{"track", "state", "queued"}] where state is
+        empty | recording | playing | stopped. queued: launched, waiting for Live's quantize (it starts or ends on the bar)."""
+        with self.lock:
+            c = self._c()
+            qs = []
+            for t in lanes: qs += [("/live/clip_slot/get/has_clip", t, row), ("/live/clip_slot/get/is_playing", t, row),
+                                   ("/live/clip_slot/get/is_triggered", t, row)]
+            r = c.multi(qs) if qs else []
+            # (the slot's own playing_status stays 0 in Live 12 even while a clip plays; the clip says whether it records.
+            # An empty slot has no clip to ask, so only lanes holding one get the second round.)
+            held = [t for k, t in enumerate(lanes) if r[3 * k] and r[3 * k][-1]]
+            rec = dict(zip(held, c.multi([("/live/clip/get/is_recording", t, row) for t in held]))) if held else {}
+        out = []
+        for k, t in enumerate(lanes):
+            has, pl, trig = r[3 * k:3 * k + 3]
+            if has is None: raise LiveBusy(0, "Live didn't answer")
+            has, pl, trig = bool(has[-1]), bool((pl or (0, 0, False))[-1]), bool((trig or (0, 0, False))[-1])
+            isrec = bool(rec.get(t) and rec[t][-1])
+            state = "empty" if not has else "recording" if isrec else "playing" if pl else "stopped"
+            out.append({"track": t, "state": state, "queued": trig})
+        return out
+
+    def loop_tap(self, track, row, state, source=None):
+        """One button, like a loop pedal: empty -> record (pointing the lane at `source` first), recording -> close the loop
+        and play it, playing -> stop, stopped -> play. Live's launch quantize decides where each step lands."""
+        with self.lock:
+            c = self._c()
+            if state == "empty":
+                if source: c.set_input_from_track(track, source)
+                c.set_track_arm(track, True); c.fire_slot(track, row)
+            elif state == "playing": c.stop_slot(track, row)
+            else: c.fire_slot(track, row)         # recording (ends it, plays) or stopped (plays again)
+
+    def loop_clear(self, track, row):
+        with self.lock:
+            c = self._c()
+            c.stop_slot(track, row); c.delete_clip(track, row)
 
 
 _link, _link_lock = None, threading.Lock()

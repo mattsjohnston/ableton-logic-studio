@@ -53,6 +53,10 @@ Stage Deck (lls.stage; the /stage page: one screen per musician, widgets on a gr
   GET  /api/stage/songs                   -> [{slug, title, lineups}]  (preview mode when Live is off)
   GET|PUT /api/stage/layouts              <-> stage.json (per-performer views; shape-checked, atomic)
   POST /api/stage/pad                     <- {slug, lineup, part, mute}  mutes/unmutes the Live tracks one part plays on
+  GET  /api/stage/loops?slug=&lineup=&who=  -> {lanes: [{k, track, state, queued}], source}  the player's loop lanes in the open set
+                                              (state: empty | recording | playing | stopped; queued = waiting for Live's quantize)
+  POST /api/stage/loop                    <- {slug, lineup, who, k, action: "tap"|"clear", section?, song_index?}  one-button loop
+                                              station on Live clip slots (lls.loops): tap = record / close+play / stop / play
   Also served on the LAN listener (with the key): /stage, /static/stage*, /static/fonts/*, /api/stage/*.
 Show mode (lls.show; the /show page, for a phone or iPad on the music stand):
   GET  /api/show/state?setlist=           -> {setlists, setlist: {slug, name, built, songs: [{i, slug, title, lineup, notes,
@@ -1385,6 +1389,65 @@ class Handler(BaseHTTPRequestHandler):
             if not idx: raise ApiError(409, "that part has no track in the open set")
             self._link().set_mute([(i, bool(body.get("mute"))) for i in idx])
             return self.send_json(200, {"ok": True, "tracks": len(idx)})
+        if what in ("loops", "loop"):
+            return self.api_stage_loops(method, what)
+        raise ApiError(404, f"no route {method} /api/stage/{what}")
+
+    def _loop_lanes(self, args):
+        """(snap, who, [(k, live track index)], LOOPS row, source track name or None) for one player in the open set."""
+        from lls import live_engine as LE, loops as LP
+        self.need("loops", "use loops")
+        snap = self._snap_connected()
+        info = self._live_song(args.get("slug") or "")
+        lid = args.get("lineup") if args.get("lineup") in info["tracks"] else next(iter(info["tracks"]), None)
+        who = args.get("who") or ""
+        if self.remote_key and self.member not in (None, "guest") and who != self.member and "song" not in self.perms():
+            raise ApiError(403, "Those are another player's loops.")
+        band = self._band({})
+        tracks, scenes = snap["tracks"] or [], snap["scenes"] or []
+        row = max((i for i, n in enumerate(scenes) if n == LP.SCENE), default=None)
+        lanes = [(k, tracks.index(LP.lane_name(band, who, k))) for k in range(1, LP.lane_count(band, who) + 1)
+                 if LP.lane_name(band, who, k) in tracks]
+        srcs = LP.sources(info["song"], band, self._need_lineup().resolve(info["song"], band, lid)).get(who) if lid else None
+        want = LP.source_for(srcs, args.get("section"))
+        src = None
+        if want:
+            nn = args.get("song_index")
+            cands = [want] + ([f"{int(nn) + 1:02d} {want}"] if isinstance(nn, int) and not isinstance(nn, bool) else [])
+            src = next((c for c in cands if c in tracks), None)
+        return snap, who, lanes, row, src
+
+    def api_stage_loops(self, method, what):
+        from lls import live_engine as LE
+        try: return self._api_stage_loops(method, what)
+        except LE.LiveBusy as e: raise ApiError(503, e.strerror or "Live didn't answer")
+
+    def _api_stage_loops(self, method, what):
+        link = self._link()
+        if what == "loops" and method == "GET":
+            q = dict(self.query)
+            for k in ("section", "song_index"):
+                if q.get(k, "").lstrip("-").isdigit(): q[k] = int(q[k])
+                else: q.pop(k, None)
+            _, who, lanes, row, src = self._loop_lanes(q)
+            if row is None or not lanes: return self.send_json(200, {"lanes": [], "source": src})
+            st = link.loop_states([i for _, i in lanes], row)
+            return self.send_json(200, {"lanes": [{"k": k, "track": s["track"], "state": s["state"], "queued": s["queued"]}
+                                                  for (k, _), s in zip(lanes, st)], "source": src})
+        if what == "loop" and method == "POST":
+            body = self.body()
+            _, who, lanes, row, src = self._loop_lanes(body)
+            k = body.get("k")
+            lane = next((i for kk, i in lanes if kk == k), None)
+            if row is None or lane is None: raise ApiError(409, "That loop lane isn't in the open set: rebuild the set (loops are on by default).")
+            act = body.get("action")
+            if act == "clear": link.loop_clear(lane, row)
+            elif act == "tap":
+                state = link.loop_states([lane], row)[0]["state"]
+                if state == "empty" and src is None: raise ApiError(409, "Nothing of yours is sounding to record: no live track for you in this song.")
+                link.loop_tap(lane, row, state, src)
+            else: raise ApiError(400, "action must be tap or clear")
+            return self.send_json(200, {"ok": True})
         raise ApiError(404, f"no route {method} /api/stage/{what}")
 
     # ---- who can join, and what they may do (host only) ----

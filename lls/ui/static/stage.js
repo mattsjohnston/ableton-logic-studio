@@ -40,7 +40,7 @@ const A = {
   who: Q.get('who') || store.get('who', null), viewId: Q.get('view') || store.get('view', null), edit: Q.get('edit') === '1', LAY: { schema: 1, performers: {} },
   settings: { theme: store.get('theme', 'coral'), bright: store.get('bright', 1), flash: store.get('flash', true), count: store.get('count', false), unlocked: store.get('unlocked', null) },
   demo: Q.get('demo') === '1', failures: 0, pickIdx: Q.has('idx') ? +Q.get('idx') : null, clock: { pos0: 0, t0: performance.now(), tempo: 100, playing: false }, queuedDemo: null,
-  tiles: new Map(), selected: null, trayOpen: false, padOff: {}, lastSi: null, flashT: 0,
+  tiles: new Map(), selected: null, trayOpen: false, padOff: {}, lastSi: null, flashT: 0, demoLoops: [{ k: 1, state: 'empty' }, { k: 2, state: 'empty' }],
 };
 const C = {                       // the context widgets read; refreshed every frame
   col: {}, settings: A.settings, act: {}, song: null, songs: [], padOff: A.padOff, set: null, toast: null, chordNotes: null,
@@ -173,11 +173,30 @@ C.act = {
     if (playing && !confirm(`Live is playing. Switch to ${x.title} now?`)) return;
     await run(async () => { const r = await api('POST', '/api/show/open', setlistBody({ i, force: !!playing })); toast(r.opening ? `Loading ${r.opening}…` : r.started ? `→ ${r.started}` : `${r.selected}: press Go`); });
   },
+  // Loop lanes (lls/loops.py). Preview mode has two pretend lanes so a layout can be tried at home (no quantize there).
+  async loops() {
+    if (isDemo()) return { lanes: A.demoLoops.map((l) => ({ k: l.k, state: l.state, queued: false })), source: 'preview' };
+    return api('GET', '/api/stage/loops?' + loopQuery());
+  },
+  async loop(k, action) {
+    if (isDemo()) {
+      const l = A.demoLoops.find((x) => x.k === k); if (!l) return;
+      l.state = action === 'clear' ? 'empty' : { empty: 'recording', recording: 'playing', playing: 'stopped', stopped: 'playing' }[l.state];
+      return;
+    }
+    try { await api('POST', '/api/stage/loop', { ...Object.fromEntries(new URLSearchParams(loopQuery())), k, action }); } catch (e) { toast(e.message, true); }
+  },
   async mute(ids, on) {
     if (isDemo()) return;
     try { for (const part of ids) await api('POST', '/api/stage/pad', { slug: A.song.slug, lineup: A.song.lineup, part, mute: on }); } catch (e) { toast(e.message, true); }
   },
 };
+function loopQuery() {
+  const q = new URLSearchParams({ slug: A.song.slug, lineup: A.song.lineup, who: C.me.id });
+  if (C.si >= 0) q.set('section', C.si);                       // which sound is live in this section (a shared keyboard)
+  const li = A.ST?.loaded?.index; if (li != null) q.set('song_index', li);   // a whole-show set prefixes its tracks "NN "
+  return q.toString();
+}
 let busy = false;
 async function run(fn) { if (busy) return; busy = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { busy = false; poll(true); } }
 

@@ -106,17 +106,17 @@ class CuesAndFollow(unittest.TestCase):
         def enabled(root):
             return [sc.find("FollowAction/FollowActionEnabled").get("Value") for sc in root.find("LiveSet/Scenes")]
         root, _ = self.build()
-        self.assertEqual(enabled(root), ["false"] * 5)
+        self.assertEqual(enabled(root), ["false"] * 6)
         root, _ = self.build(auto_advance=True)
-        # s1, s3, s4 advance; s2 is a vamp; STOP never
-        self.assertEqual(enabled(root), ["true", "false", "true", "true", "false"])
+        # s1, s3, s4 advance; s2 is a vamp; STOP and LOOPS never
+        self.assertEqual(enabled(root), ["true", "false", "true", "true", "false", "false"])
         sc = root.find("LiveSet/Scenes")[0]
         self.assertEqual(sc.find("FollowAction/FollowActionA").get("Value"), "4")
         self.assertEqual(float(sc.find("FollowAction/FollowTime").get("Value")), 8.0)
         self.assertEqual(als.validate(root), [])
         self.set_options({"auto_advance": True})
         root, _ = self.build()
-        self.assertEqual(enabled(root), ["true", "false", "true", "true", "false"])
+        self.assertEqual(enabled(root), ["true", "false", "true", "true", "false", "false"])
 
 
 if __name__ == "__main__":

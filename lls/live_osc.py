@@ -151,6 +151,25 @@ class Live:
                 return list(r[1:]), list(ch[1:]) if ch else []
         return [], []
 
+    def set_track_arm(self, track_index, arm):
+        self.send("/live/track/set/arm", int(track_index), int(bool(arm)))
+
+    def set_input_from_track(self, track_index, source_name, channel="Post FX"):
+        """Point a track's "Audio From" at another track (by the name Live lists) and tap (Post FX by default).
+        The channel list only exists once the type is set, so Live gets a moment between the two."""
+        self.send("/live/track/set/input_routing_type", int(track_index), str(source_name))
+        time.sleep(0.12)
+        self.send("/live/track/set/input_routing_channel", int(track_index), str(channel))
+
+    def fire_slot(self, track_index, row):
+        self.send("/live/clip_slot/fire", int(track_index), int(row))
+
+    def stop_slot(self, track_index, row):
+        self.send("/live/clip_slot/stop", int(track_index), int(row))
+
+    def delete_clip(self, track_index, row):
+        self.send("/live/clip_slot/delete_clip", int(track_index), int(row))
+
     def set_track_solo(self, track_index, solo):
         self.send("/live/track/set/solo", int(track_index), int(bool(solo)))
 

@@ -110,6 +110,18 @@ class Modes(unittest.TestCase):
                 if fr.find("RelativePathType").get("Value") == "1" and rel.startswith("Samples/"):
                     self.assertTrue(os.path.isfile(os.path.join(r["dir"], "One Project", rel)), rel)
             self.assertEqual(showset.scene_names(os.path.join(r["dir"], f["als"])), f["scenes"])
+            # loop lanes: one shared set, first met in song 2, one LOOPS scene after the last song, stop buttons only on STOP rows
+            self.assertEqual(f["scenes"][-1], "LOOPS"); self.assertEqual(f["scenes"].count("LOOPS"), 1)
+            lanes = [t for t in root.find("LiveSet/Tracks") if t.find("Name/EffectiveName").get("Value").startswith("Loop ")]
+            self.assertEqual([t.find("Name/EffectiveName").get("Value") for t in lanes], ["Loop 1 · Matt", "Loop 2 · Matt"])
+            stops = {x["first_scene"] + x["n_sections"] for x in f["songs"]} | {len(f["scenes"]) - 1}   # each STOP row + LOOPS
+            for t in lanes:
+                ls_ = t.find("DeviceChain/MainSequencer/ClipSlotList")
+                self.assertEqual(len(ls_), len(f["scenes"]))
+                self.assertEqual({i for i, sl in enumerate(ls_) if sl.find("HasStop").get("Value") == "true"}, stops)
+                self.assertEqual(t.find("DeviceChain/MainSequencer/MonitoringEnum").get("Value"), str(als.MONITOR_OFF))
+            ids_ = [t.get("Id") for t in root.find("LiveSet/Tracks")]
+            self.assertEqual(len(ids_), len(set(ids_)))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

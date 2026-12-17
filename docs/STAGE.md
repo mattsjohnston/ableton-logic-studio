@@ -29,6 +29,13 @@ window, a runway of your parts, your keyboard with falling notes, pads, a tape d
 - Keyboard split: optional `"split": <MIDI note>` on a keys rig in `band.json` draws a split line on the keys widget.
 - Layouts: `stage.json` at the repo root (committed, so both Macs share views). Device settings (theme, brightness, flash, count, who) stay
   in the browser. Last save wins if two devices edit the same performer at once.
+- **Looper** (loop station, `lls/loops.py`): each player with a live sound gets 2 loop lanes (`performers[i].loops` in band.json: 0-4;
+  `"options": {"loops": false}` in song.json turns it off). Tap = record (starts on the next bar), tap = close the loop and play it,
+  tap = off, tap = on. CLEAR (two taps) throws the loop away. Each lane is one layer (a Live track plays one clip at a time).
+  In Live the lanes are audio tracks that record into one extra scene, "LOOPS", after STOP; they have no stop buttons except in the LOOPS slot (Live ignores an empty slot without one) and the STOP
+  row, so a loop plays on through every section and ends with the song's STOP. The server points a lane's "Audio From" at the
+  player's own track (post FX; the sound live in the current section on a shared keyboard) just before it records.
+  `GET /api/stage/loops`, `POST /api/stage/loop`; permission "Record and toggle own loops". Preview mode has two pretend lanes.
 - Pads: "Backing on/off" mutes the Live tracks of a role group (POST `/api/stage/pad`, mute only: solo is left alone); "Jump to section"
   and "Cues" pads reuse Show mode's fire/stop.
 - A lineup can name a performer that `band.json` doesn't have (renamed/removed): they still appear in the picker, flagged.
@@ -44,6 +51,6 @@ window, a runway of your parts, your keyboard with falling notes, pads, a tape d
 - Not done yet: server push (SSE/WebSocket) and AbletonOSC beat listeners instead of polling; a QR code image in the Phones dialog.
 
 ## Files
-`lls/stage.py` (chords, layout storage), `lls/ui/server.py` (`/api/stage/*`), `lls/ui/static/stage.{html,css,js}`, `stage-grid.js`
+`lls/stage.py` (chords, layout storage), `lls/loops.py` (loop lanes), `lls/ui/server.py` (`/api/stage/*`), `lls/ui/static/stage.{html,css,js}`, `stage-grid.js`
 (pure grid maths), `stage-widgets.js`, `fonts/` (bundled: the stage Wi-Fi has no internet). Tests: `tests/test_stage.py`,
 `tests/js/stage_grid.test.mjs` (run by the Python test when `node` exists).

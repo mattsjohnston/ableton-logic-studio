@@ -15,7 +15,7 @@ class Model(unittest.TestCase):
         self.assertEqual(AC.effective({"access": {"role": "viewer"}}), {"view"})
         self.assertEqual(AC.effective({"access": {"role": "conductor"}}), set(AC.PERM_IDS))
         p = {"access": {"role": "player", "can": {"section": True, "layout": False}}}
-        self.assertEqual(AC.effective(p), {"view", "mute", "instruments", "section"})
+        self.assertEqual(AC.effective(p), {"view", "mute", "instruments", "loops", "section"})
 
     def test_validation(self):
         AC.check_access({"role": "player", "can": {"song": True}})

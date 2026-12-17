@@ -5,6 +5,9 @@ launch, not a file load. Per song: its tracks are copied with their clips placed
 are empty stop slots, so launching another song's scene stops them). Shared things are merged so nothing doubles:
   - "Click" and "Cues": one track each, holding every song's clips (each song's own click/cue audio at its tempo)
   - live audio inputs ("Vocal (live: X)", "Guitar (live: X)", ...): one track per name (one mic must not be heard twice)
+  - loop lanes ("Loop 1 · X", lls.loops): one set per player for the whole show, with ONE shared "LOOPS" scene after the last
+    song. Stop buttons only in each song's STOP row (and the LOOPS slot, which Live needs one to record into), so a loop
+    plays through the sections and ends with the song's STOP
   - live MIDI tracks (keys, drums; monitoring In or Auto+armed): Auto + armed, with an empty "(other song)" clip in every
     row outside its song, so a keyboard only plays the current song's sound (same placeholder trick lls.build uses for
     sound switching). Until the first scene is launched after loading, every armed track hears its input: start with Go.
@@ -15,7 +18,7 @@ appended tracks get fresh global IDs from one counter, track IDs are renumbered,
 """
 import copy, gzip, math, os, shutil, xml.etree.ElementTree as ET
 
-from . import als
+from . import als, loops as LP
 
 PLACEHOLDER_COLOR = 58
 MERGE_BY_NAME = ("Click", "Cues")
@@ -43,11 +46,12 @@ def _monitor(t):
     return int(ms.find("MonitoringEnum").get("Value")), ms.find("Recorder/IsArmed").get("Value") == "true"
 
 
-def _restack_slots(t, total, offset):
-    """Grow every non-empty ClipSlotList of t to `total` slots, its own slots moved to [offset, offset + len)."""
+def _restack_slots(t, total, offset, keep=None):
+    """Grow every non-empty ClipSlotList of t to `total` slots, its own slots (the first `keep`, default all) moved to
+    [offset, offset + len)."""
     for csl in t.iter("ClipSlotList"):
         if not len(csl): continue
-        own = list(csl)
+        own = list(csl)[:keep]
         proto = copy.deepcopy(own[0]); als.clear(proto.find("ClipSlot/Value"))
         hs = proto.find("HasStop")
         if hs is not None: hs.set("Value", "true")
@@ -94,6 +98,8 @@ def merge(songs, out_als, protos=None):
     os.makedirs(os.path.join(proj, "Samples"), exist_ok=True)
     P = protos or als.Protos()
     total = sum(len(s["song"]["sections"]) + 1 for s in songs)
+    loops_row = total if any(LP.enabled(s["song"]) for s in songs) else None   # the one LOOPS scene, after the last song
+    if loops_row is not None: total += 1
     meters = {tuple(s["song"].get("time_signature") or (4, 4)) for s in songs}
 
     roots = []
@@ -118,7 +124,7 @@ def merge(songs, out_als, protos=None):
 
     out_tracks, by_name, notes = [], {}, []
     scenes_el = ls.find("Scenes"); als.clear(scenes_el)
-    info, offset = [], 0
+    info, offset, lanes, loops_scene = [], 0, {}, None
     for k, (s, (own_scenes, own_tracks)) in enumerate(zip(songs, own)):
         nn, title = s["label"][:2], s["title"]
         n_sec = len(s["song"]["sections"])
@@ -128,6 +134,9 @@ def merge(songs, out_als, protos=None):
         for j, sc in enumerate(own_scenes):
             sc = copy.deepcopy(sc)
             nm = sc.find("Name").get("Value")
+            if nm == LP.SCENE:
+                if loops_scene is None: loops_scene = sc
+                continue
             if nm == "STOP": nm = f"{nn} ■ STOP · end of {title}"
             elif j == 0: nm = f"{nn} {title} ▸ {nm}"
             else: nm = f"{nn} · {nm}"
@@ -141,9 +150,15 @@ def merge(songs, out_als, protos=None):
                 proto_holder = copy.deepcopy(t.find("DeviceChain/Mixer/Sends")[0])
             name = _name(t)
             mon, armed = _monitor(t)
+            if t.tag == "AudioTrack" and LP.is_lane(name):   # loop lane: shared by name, slots are built after the last song
+                if name in by_name: continue
+                _fix_sends(t, n_returns, proto_holder)
+                ids.renumber(t)
+                lanes[name] = by_name[name] = t
+                continue
             if name in MERGE_BY_NAME and name in by_name:
                 dst = _main_slots(by_name[name])
-                for j, slot in enumerate(_main_slots(t)):
+                for j, slot in enumerate(list(_main_slots(t))[:n_sec + 1]):
                     for clip in list(slot.find("ClipSlot/Value")):
                         dst[offset + j].find("ClipSlot/Value").append(clip)
                 continue
@@ -152,7 +167,7 @@ def merge(songs, out_als, protos=None):
                 live_audio = True
             else:
                 live_audio = False
-            _restack_slots(t, total, offset)
+            _restack_slots(t, total, offset, n_sec + 1)
             _fix_sends(t, n_returns, proto_holder)
             ids.renumber(t)
             if t.tag == "MidiTrack" and (mon == als.MONITOR_IN or armed):
@@ -169,10 +184,19 @@ def merge(songs, out_als, protos=None):
         info.append({"first_scene": offset, "n_sections": n_sec})
         offset += n_sec + 1
 
-    # order: live inputs first (as lls.build does), then songs' tracks in show order, Click/Cues last
+    # the LOOPS scene (one, after the last song) and the lanes' slots: a stop button only on each song's STOP row
+    if loops_row is not None and loops_scene is not None:
+        als.setv(loops_scene, "Name", LP.SCENE); scenes_el.append(loops_scene)
+    stops = {i["first_scene"] + i["n_sections"] for i in info} | ({loops_row} if loops_row is not None else set())
+    for t in lanes.values(): als.fill_slots(t, total, {}, stop_rows=stops)
+    out_tracks += list(lanes.values())
+
+    # order: live inputs first (as lls.build does), then songs' tracks in show order, loop lanes, Click/Cues last
     first = [t for t in out_tracks if _name(t).startswith(LIVE_AUDIO_PREFIXES)]
     last = [t for t in out_tracks if _name(t) in MERGE_BY_NAME]
-    mid = [t for t in out_tracks if t not in first and t not in last]
+    laned = list(lanes.values())
+    mid = [t for t in out_tracks if t not in first and t not in last and t not in laned]
+    last = laned + last
     tid = max([int(t.get("Id")) for t in returns] + [0]) + 1
     for i, t in enumerate(first + mid + last):
         t.set("Id", str(tid + i)); tracks.insert(i, t)

@@ -18,16 +18,17 @@ PERMS = [
     ("song", "Change song"),
     ("mute", "Mute and unmute own backing"),
     ("instruments", "Switch own instruments"),
+    ("loops", "Record and toggle own loops"),
     ("layout", "Edit own layout"),
 ]
 PERM_IDS = [p for p, _ in PERMS]
 ROLES = {
     "viewer": {"view"},
-    "player": {"view", "mute", "instruments", "layout"},
+    "player": {"view", "mute", "instruments", "loops", "layout"},
     "conductor": set(PERM_IDS),
 }
 DEFAULT_ROLE = "player"
-GUEST = {"view", "section", "transport", "song", "mute", "layout"}   # the shared Show key (the old phone link) keeps what it always had; per-person links are the way to restrict
+GUEST = {"view", "section", "transport", "song", "mute", "loops", "layout"}   # the shared Show key (the old phone link) keeps what it always had; per-person links are the way to restrict
 
 
 def check_access(a):

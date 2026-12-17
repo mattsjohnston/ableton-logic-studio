@@ -126,7 +126,7 @@ class Api(unittest.TestCase):
         self.assertEqual(r["bars_left"], SH.bars_left(2.5, r["sections"][1]["beats"], r["bpb"]))
 
     def test_go_walks_the_song_then_loads_the_next(self):
-        n = len(LE.expected_scenes(LU.load_song(self.song_dir))) - 1
+        n = len(LU.load_song(self.song_dir)["sections"])   # the STOP scene (LOOPS comes after it)
         _, r, _ = self.req("POST", "/api/show/go", {"setlist": "gig"})
         self.assertEqual((r["action"], r["scene"]), ("fire", 0))
         for want in range(1, n + 1):

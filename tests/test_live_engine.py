@@ -30,6 +30,7 @@ class FakeLive:
         self.scenes, self.tracks = list(scenes), list(tracks)
         self.tempo, self.playing, self.slot, self.launched_at = 100.0, False, -1, None
         self.mute, self.solo, self.log = {}, {}, []
+        self.slots, self.arm, self.inputs = {}, {}, {}   # clip slots {(track, row): {has, status 0/1/2, trig}}, arms, "Audio From"
         self.loop_start = lambda t, c: 8.0 * c
         self.running = True
         self.th = threading.Thread(target=self.run, daemon=True); self.th.start()
@@ -67,6 +68,20 @@ class FakeLive:
             elif a == "/live/song/stop_playing": self.playing = False
             elif a == "/live/track/set/mute": self.mute[p[0]] = p[1]
             elif a == "/live/track/set/solo": self.solo[p[0]] = p[1]
+            elif a == "/live/track/set/arm": self.arm[p[0]] = p[1]
+            elif a == "/live/track/set/input_routing_type": self.inputs[p[0]] = p[1]
+            elif a.startswith("/live/clip_slot/get/"):      # like Live 12: the slot's playing_status stays 0; is_playing is true while recording too
+                sl = self.slots.get((p[0], p[1]), {})
+                v = {"has_clip": int(bool(sl.get("has"))), "is_playing": int(sl.get("status", 0) in (1, 2)), "is_triggered": int(bool(sl.get("trig")))}[a.rsplit("/", 1)[1]]
+                self.reply(a, p[0], p[1], v)
+            elif a == "/live/clip/get/is_recording":
+                self.reply(a, p[0], p[1], int(self.slots.get((p[0], p[1]), {}).get("status") == 2))
+            elif a == "/live/clip_slot/fire":      # like Live with Off-quantize: empty+armed starts recording, recording ends it and plays
+                sl = self.slots.setdefault((p[0], p[1]), {})
+                if not sl.get("has"): sl.update(has=True, status=2)
+                else: sl["status"] = 1
+            elif a == "/live/clip_slot/stop": self.slots.setdefault((p[0], p[1]), {})["status"] = 0
+            elif a == "/live/clip_slot/delete_clip": self.slots[(p[0], p[1])] = {}
 
 
 def band_json():
@@ -107,7 +122,7 @@ class Names(unittest.TestCase):
                     self.assertTrue(set(ns) <= set(tracks), (lid, pid, ns))
             self.assertEqual(by_part["vox"], ["Vocal (live: Matt)", "Vox (backing)"])
             self.assertEqual(by_part["bass"], ["Matt · ⚠ Bass"])
-            self.assertEqual(LE.expected_scenes(song), ["Verse (bar 1)", "Chorus (bar 3)", "STOP"])
+            self.assertEqual(LE.expected_scenes(song), ["Verse (bar 1)", "Chorus (bar 3)", "STOP", "LOOPS"])
 
     def test_mix_plan_shared_tracks(self):
         tracks = ["Vocal (live: Matt)", "Pad", "Vox (backing)", "Drums (live: d)", "Click"]

@@ -20,7 +20,7 @@ class Smoke(unittest.TestCase):
             out, report = build(os.path.join(tmp, "song"), out_root=os.path.join(tmp, "sets"))
             root = ET.fromstring(gzip.open(out).read())
             self.assertEqual(als.validate(root), [])
-            self.assertEqual(len(root.find("LiveSet/Scenes")), len(song["sections"]) + 1)
+            self.assertEqual(len(root.find("LiveSet/Scenes")), len(song["sections"]) + 2)  # + STOP + LOOPS
 
 if __name__ == "__main__":
     unittest.main()
