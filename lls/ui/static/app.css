@@ -773,7 +773,6 @@ html[data-theme="dark"] .body { background: transparent; }
 .mt-bar b { flex: 1; text-align: center; font: 11px var(--dot); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .mt-btn { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #000; background: linear-gradient(#34343a, #222226); color: var(--muted); font-size: 10px; line-height: 1; cursor: pointer; box-shadow: inset 0 1px 0 #ffffff1a; }
 .mt-btn:hover { color: var(--text); }
-.mtype.col .mt-body { display: none; }
 .mtype.col .mt-btn[data-mt=collapse] { transform: rotate(-90deg); }
 .mt-body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 .mt-over { position: relative; height: 18px; border-radius: 4px; background: #050506 repeating-linear-gradient(90deg, transparent 0 5px, #ffffff14 5px 6px); border: 1px solid #000; box-shadow: inset 0 1px 3px #000; }
@@ -810,3 +809,19 @@ html[data-theme="dark"] .body { background: transparent; }
 .mt-snd .seg button { padding: 3px 10px; font-size: 11px; }
 .mt-tgt { font: 11px var(--dot); letter-spacing: .04em; color: var(--ok); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .mt-tgt.bad { color: var(--warn); white-space: normal; line-height: 1.25; }
+
+/* ---- collapsed: a tiny keyboard that lights up as you play, with the octave range above it ---- */
+.mt-mini { display: none; position: relative; height: 40px; margin: 0 auto; flex: none; }
+.mm-w, .mm-b { position: absolute; top: 0; cursor: pointer; }
+.mm-w { width: 12px; height: 40px; border-radius: 0 0 3px 3px; background: linear-gradient(#dcdcdf, #f1f1f2 75%, #c9c9cd); border: 1px solid #000; box-shadow: inset 0 1px 0 #fff; box-sizing: border-box; }
+.mm-b { width: 9px; height: 24px; z-index: 2; border-radius: 0 0 2px 2px; background: linear-gradient(#3a3a3f, #121214); border: 1px solid #000; box-shadow: inset 0 1px 0 #ffffff26; box-sizing: border-box; }
+.mm-w.on { background: linear-gradient(#e8a08e, #f3b7a8 75%, #d98c7b); } .mm-b.on { background: linear-gradient(#e0654a, #a93e2a); }
+.mt-bar .short { display: none; }
+.mtype.col { width: 168px; border-radius: 12px; }
+.mtype.col .mt-bar { height: 26px; padding: 0 6px; gap: 4px; }
+.mtype.col .mt-bar .long { display: none; } .mtype.col .mt-bar .short { display: inline; letter-spacing: .06em; }
+.mtype.col .mt-btn { width: 18px; height: 18px; font-size: 9px; }
+.mtype.col .mt-body { padding: 0 12px 10px; gap: 6px; }
+.mtype.col .mt-body > :not(.mt-over):not(.mt-mini) { display: none; }
+.mtype.col .mt-mini { display: block; }
+.mtype.col .mt-over { height: 10px; }

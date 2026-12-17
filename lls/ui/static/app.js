@@ -609,14 +609,18 @@ function mtBuild() {
   if (MT.el) return;
   const W = 46, white = MT_WHITE.map((k, i) => `<div class="mt-w" data-k="${k}" style="left:${i * W}px"><i>${k === "'" ? '’' : k.toUpperCase()}</i></div>`).join('');
   const black = MT_BLACK.map(([k, , after]) => `<div class="mt-b" data-k="${k}" style="left:${(after + 1) * W - 15}px"><i>${k.toUpperCase()}</i></div>`).join('');
+  const MW = 13;
+  const miniW = MT_WHITE.map((k, i) => `<div class="mm-w" data-k="${k}" style="left:${i * MW}px"></div>`).join('');
+  const miniB = MT_BLACK.map(([k, , after]) => `<div class="mm-b" data-k="${k}" style="left:${(after + 1) * MW - 4.5}px"></div>`).join('');
   const num = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<div class="mt-f ${n < 3 ? 'bend' : 'mod'}" data-k="${n}"><b>${n === 1 ? '−' : n === 2 ? '+' : n === 3 ? 'off' : n === 8 ? 'max' : ''}</b><i>${n}</i></div>`).join('');
   const d = document.createElement('div');
   d.id = 'mtype'; d.className = 'mtype'; d.hidden = true;
   d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Musical typing');
   d.innerHTML = `
-    <div class="mt-bar"><button class="mt-btn" data-mt="close" aria-label="Close musical typing" data-tip="Close&#10;⌘K">✕</button><b>Musical Typing</b><button class="mt-btn" data-mt="collapse" aria-label="Collapse" data-tip="Collapse / expand">▾</button></div>
+    <div class="mt-bar"><button class="mt-btn" data-mt="close" aria-label="Close musical typing" data-tip="Close&#10;⌘K">✕</button><b><span class="long">Musical Typing</span><span class="short" id="mt-ttl"></span></b><button class="mt-btn" data-mt="collapse" aria-label="Collapse" data-tip="Collapse / expand">▾</button></div>
     <div class="mt-body">
       <div class="mt-over" id="mt-over" data-tip="Where the keys are&#10;Z / X move the whole keyboard an octave"><i id="mt-win"></i></div>
+      <div class="mt-mini" style="width:${MT_WHITE.length * MW}px">${miniW}${miniB}</div>
       <div class="mt-snd"><span class="mt-l">Sound</span>
         <div class="seg" role="group" aria-label="Sound"><button data-mt="snd-browser" aria-pressed="true" data-tip="Browser synth&#10;A simple built-in sound, works anywhere">Browser</button><button data-mt="snd-live" aria-pressed="false" data-tip="Live&#10;Plays the selected part's real instrument in Ableton Live (the set must be open in Live)">Live</button></div>
         <span class="mt-tgt" id="mt-tgt"></span></div>
@@ -634,7 +638,7 @@ function mtBuild() {
       const a = btn.dataset.mt;
       if (a === 'close') mtToggle(false);
       else if (a === 'snd-browser' || a === 'snd-live') mtSetSound(a === 'snd-live' ? 'live' : 'browser');
-      else { MT.col = !MT.col; pref.set('mt.col', MT.col); mtPaint(); }
+      else { MT.col = !MT.col; pref.set('mt.col', MT.col); mtPaint(); mtPlace(); }
       return;
     }
     const key = ev.target.closest('[data-k]');
@@ -657,6 +661,7 @@ function mtPlace() {
 function mtPaint() {
   const d = MT.el; if (!d) return;
   d.classList.toggle('col', MT.col);
+  $('#mt-ttl').textContent = mtName(MT.base) + '–' + mtName(MT.base + 17);
   $('#mt-bend').textContent = MT.bend; $('#mt-oct').textContent = mtName(MT.base); $('#mt-vel').textContent = MT.vel;
   $('#mt-win').style.cssText = `left:${(MT.base / 128) * 100}%;width:${(18 / 128) * 100}%`;
   for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) d.querySelector(`.mt-f[data-k="${n}"]`).classList.toggle('on', n === 1 ? MT.bend < 0 : n === 2 ? MT.bend > 0 : n === 3 ? MT.mod === 0 : MT.mod >= MT_MODS[n - 1]);
@@ -698,7 +703,7 @@ async function mtLiveStop() {
 }
 function mtRetarget() { if (MT.open && MT.snd === 'live' && MT.el && !MT.el.hidden && MT.live?.part !== (S.highlight?.part || null)) { mtAllOff(); mtLiveStop().then(mtLiveStart); } }
 function mtAllOff() { MT.keys.clear(); PV.liveAllOff(); if (MT.live) { mtSend({ action: 'cc', controller: 123, value: 0 }); mtSend({ action: 'cc', controller: 64, value: 0 }); mtSend({ action: 'bend', value: 8192 }); } MT.sus = false; MT.bend = 0; MT.mod = 0; if (MT.el) for (const e of $$('#mtype .on')) e.classList.remove('on'); }
-const mtEl = (k) => MT.el?.querySelector(`[data-k="${CSS.escape(k)}"]`);
+const mtEls = (k) => (MT.el ? [...MT.el.querySelectorAll(`[data-k="${CSS.escape(k)}"]`)] : []);
 function mtPress(k, src) {
   const id = k + src; if (MT.keys.has(id)) return;
   const wi = MT_WHITE.indexOf(k), bi = MT_BLACK.findIndex((b) => b[0] === k);
@@ -712,7 +717,7 @@ function mtPress(k, src) {
   else if (k === '1' || k === '2') { MT.bend = k === '2' ? 2 : -2; if (mtIsLive()) mtSend({ action: 'bend', value: 8192 + MT.bend * 2048 }); else PV.liveBend(MT.bend); mtPaint(); MT.keys.set(id, -1); }
   else if (/^[3-8]$/.test(k)) { MT.mod = MT_MODS[+k - 1]; if (mtIsLive()) mtSend({ action: 'cc', controller: 1, value: Math.round((MT.mod / 90) * 127) }); else PV.liveMod(MT.mod); mtPaint(); MT.keys.set(id, -1); }
   else return;
-  mtEl(k)?.classList.add('on');
+  for (const e of mtEls(k)) e.classList.add('on');
 }
 function mtRelease(k, src) {
   const id = k + src, pitch = MT.keys.get(id); if (pitch === undefined) return;
@@ -720,7 +725,7 @@ function mtRelease(k, src) {
   if (pitch >= 0) { if (mtIsLive()) mtSend({ action: 'note', on: false, pitch }); else PV.liveOff(pitch); }
   else if (k === 'tab') { MT.sus = false; if (mtIsLive()) mtSend({ action: 'cc', controller: 64, value: 0 }); else PV.liveSustain(false); }
   else if (k === '1' || k === '2') { MT.bend = 0; if (mtIsLive()) mtSend({ action: 'bend', value: 8192 }); else PV.liveBend(0); mtPaint(); }
-  if (!(k === '3' || /^[4-8]$/.test(k))) mtEl(k)?.classList.remove('on');
+  if (!(k === '3' || /^[4-8]$/.test(k))) for (const e of mtEls(k)) e.classList.remove('on');
 }
 function mtKey(ev, down) {
   if (ev.altKey) return false;
