@@ -1219,15 +1219,15 @@ VIEWS.import = {
     const btnLabel = re ? (I.logicx && I.exportDir ? 'Re-import + link stems' : I.logicx ? 'Re-import' : 'Link stems') : (I.exportDir ? 'Import + link stems' : 'Import');
     const form = `
       <section class="fcard imp-form">
-        <h3><span class="stepn">1</span> Logic project</h3>
+        <h3><span class="stepn">01</span> Logic project</h3>
         <label class="field">Project (.logicx)
           <div class="frow nowrap"><input class="inp mono grow" data-imp="logicx" value="${esc(I.logicx)}" placeholder="/Users/you/Music/Logic/Song.logicx" ${running ? 'disabled' : ''} spellcheck="false">
           <button class="btn" data-act="pick" data-kind="logicx" ${running ? 'disabled' : ''}>Browse…</button></div></label>
-        <div class="hint">The importer makes an APFS clone into <code>samples/${esc(I.slug || '&lt;slug&gt;')}.logicx</code> and reads only that copy. Your original is never opened by Logic or modified.${re ? ' Leave empty to only link stems.' : ''}</div>
+        <div class="hint">The importer makes an APFS clone into <code>samples/${esc(I.slug || '<slug>')}.logicx</code> and reads only that copy. Your original is never opened by Logic or modified.${re ? ' Leave empty to only link stems.' : ''}</div>
         <label class="field">Song slug
           <div class="frow nowrap"><input class="inp mono" style="width:240px" data-imp="slug" value="${esc(I.slug)}" placeholder="auto from the project name" ${re || running ? 'disabled' : ''} spellcheck="false">
           <span class="hint">→ songs/${esc(I.slug || '…')}/</span></div></label>
-        <h3><span class="stepn">2</span> Exported stems <span class="hint">optional now, needed for backing tracks</span></h3>
+        <h3><span class="stepn">02</span> Exported stems <span class="hint">optional now, needed for backing tracks</span></h3>
         <label class="field">Logic export folder
           <div class="frow nowrap"><input class="inp mono grow" data-imp="exportDir" value="${esc(I.exportDir)}" placeholder="/Users/you/Desktop/Song exports" ${running ? 'disabled' : ''} spellcheck="false">
           <button class="btn" data-act="pick" data-kind="folder" ${running ? 'disabled' : ''}>Browse…</button></div></label>
@@ -1837,13 +1837,13 @@ function renderSide() {
 
 function checksHtml() {
   const lu = lineup();
-  let h = `<div class="h">Lineup · ${esc(lu.name)}</div>`;
-  if (S.vState === 'na') return h + `<div class="panel-note">The lineup engine (<code>lls/lineup.py</code>) isn't installed yet, so live checks are off. Everything else works; checks appear as soon as it lands.</div>`;
-  if (S.vState === 'err') return h + `<div class="err-box">${esc(S.vMsg)}</div>`;
-  if (S.vState === 'idle') return h + '<div class="panel-note">Checking…</div>';
-  if (!S.issues.length) return h + '<div class="panel-note good">✓ No problems in this lineup.</div>';
+  const head = (n, label, cls = '') => `<div class="chk-top"><span class="chk-n ${cls}">${n}</span><span class="chk-t">${label}</span><span class="chk-l">${esc(lu.name)}</span></div>`;
+  if (S.vState === 'na') return head('–', 'checks off') + `<div class="panel-note">The lineup engine (<code>lls/lineup.py</code>) isn't installed yet, so live checks are off. Everything else works; checks appear as soon as it is.</div>`;
+  if (S.vState === 'err') return head('!', 'couldn’t check', 'err') + `<div class="err-box">${esc(S.vMsg)}</div>`;
+  if (S.vState === 'idle') return head('…', 'checking') + '<div class="panel-note">Checking…</div>';
+  if (!S.issues.length) return head('✓', 'all clear', 'ok') + '<div class="panel-note good">Nothing is wrong with this lineup.</div>';
   const order = { error: 0, warn: 1 };
-  // group identical problems on the same part across sections (one row per part+message)
+  // one card per part+message, with the sections it affects folded in
   const groups = new Map();
   for (const i of S.issues) {
     const k = `${i.level}|${i.part || ''}|${i.message}`;
@@ -1851,14 +1851,13 @@ function checksHtml() {
     if (i.section) groups.get(k).sections.push(i.section);
   }
   const list = [...groups.values()].sort((a, b) => (order[a.level] ?? 2) - (order[b.level] ?? 2));
-  const nSec = (S.song.sections || []).length;
-  return h + '<div class="checks-list">' + list.map((i) => {
+  const nSec = (S.song.sections || []).length, errs = list.filter((i) => i.level === 'error').length;
+  return head(list.length, errs ? `to fix · ${errs} blocking` : 'to look at', errs ? 'err' : 'warn') + '<div class="checks-list">' + list.map((i) => {
     const p = i.part && partById(i.part);
     const secs = i.sections.length === 0 ? '' : i.sections.length === nSec ? 'all sections'
       : i.sections.length === 1 ? (secById(i.sections[0])?.name || i.sections[0]) : `${i.sections.length} sections`;
-    const where = [p?.name || i.part, secs].filter(Boolean).join(' · ');
     return `<div class="issue ${esc(i.level)}" data-ipart="${esc(i.part || '')}" data-isec="${esc(i.sections.length === 1 ? i.sections[0] : '')}" tabindex="0">
-      <span class="lv"></span><span class="where">${esc(where || 'lineup')}</span><span class="msg">${esc(i.message)}</span></div>`;
+      <i class="lv"></i><div class="ib"><div class="where"><b>${esc(p?.name || i.part || 'Lineup')}</b>${secs ? `<span>${esc(secs)}</span>` : ''}</div><div class="msg">${esc(i.message)}</div></div></div>`;
   }).join('') + '</div>';
 }
 
@@ -1884,12 +1883,12 @@ function fate(p) {
 function accountedHtml() {
   const parts = S.song.parts.map((p) => {
     const f = fate(p);
-    return `<div class="fate" data-ipart="${esc(p.id)}"><span class="n">${esc(p.name)}</span>${chip(f.t, 'tabindex="-1"', 'mini')}
+    return `<div class="fate ${f.bad ? 'is-bad' : ''}" data-ipart="${esc(p.id)}"><span class="n">${esc(p.name)}</span>${chip(f.t, 'tabindex="-1"', 'mini')}
       <span class="d ${f.bad ? 'bad' : ''}">${esc(f.d)}</span></div>`;
   }).join('');
   const ign = (S.song.ignored_tracks || []).map((i) => `<div class="fate" style="cursor:default"><span class="n">${esc(i.name)}</span><span class="pill ${esc(i.status)}">${esc(i.status)}</span><span class="d">${esc(i.reason)}</span></div>`).join('');
   const w = S.song.warnings || [];
-  return `<div class="h">Parts · ${S.song.parts.length}</div>${parts}
+  return `<div class="chk-top"><span class="chk-n">${S.song.parts.length}</span><span class="chk-t">parts accounted for</span><span class="chk-l">${esc(lineup().name)}</span></div>${parts}
     <div class="h">Not imported as parts · ${(S.song.ignored_tracks || []).length}</div>${ign || '<div class="panel-note">none</div>'}
     ${w.length ? `<details class="warnings"><summary>Ingest warnings (${w.length})</summary>${w.map((x) => `<p>${esc(x)}</p>`).join('')}</details>` : ''}`;
 }
