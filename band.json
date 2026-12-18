@@ -61,7 +61,10 @@
           "midi_port": null,
           "midi_channel": null
         }
-      ]
+      ],
+      "access": {
+        "role": "conductor"
+      }
     },
     {
       "id": "drummer",

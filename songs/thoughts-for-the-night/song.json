@@ -900,7 +900,7 @@
   },
   "mix": "stems/export/mix.wav",
   "options": {
-    "cues": true,
+    "cues": false,
     "auto_advance": true
   }
 }
